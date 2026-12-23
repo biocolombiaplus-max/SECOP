@@ -1,5 +1,5 @@
 "use client";
-import { Check, Copy, CreditCard, KeyRound } from "lucide-react";
+import { ArrowRight, Check, Copy, CreditCard, Lock, Smartphone } from "lucide-react";
 import { useRouter } from "next/navigation";
 import { useEffect, useState, useTransition } from "react";
 import { iniciarEpayco, reportarLlave } from "@/lib/actions";
@@ -42,13 +42,13 @@ export function Metodos({ id, codigo, precio, monto, llave, titular, conEpayco }
     } catch { setError("No pudimos abrir ePayco. Revisa tu conexión o paga con llave."); }
   });
   return <div className="pg-met">{abierto && <Esperar />}
-    {conEpayco && <div className="pg-tabs" role="radiogroup" aria-label="Forma de pago">{([["epayco", CreditCard, "Tarjeta, PSE o efectivo", "Activación al confirmarse"], ["llave", KeyRound, "Nequi o llave", "Desde cualquier banco"]] as const).map(([k, I, t, d]) =>
-      <label key={k}><input type="radio" name="metodo" checked={m === k} onChange={() => setM(k)} /><span><I size={22} aria-hidden /><b>{t}</b><small>{d}</small></span></label>)}</div>}
+    {conEpayco && <div className="pg-tabs" role="radiogroup" aria-label="Forma de pago">{([["epayco", CreditCard, "Tarjeta, PSE o efectivo", "Activación al confirmarse", ["Visa", "Mastercard", "PSE", "Efecty"]], ["llave", Smartphone, "Nequi o llave", "Desde la app de tu banco", ["Nequi", "Bre-B"]]] as const).map(([k, I, t, d, m2]) =>
+      <label key={k} className={k}><input type="radio" name="metodo" checked={m === k} onChange={() => setM(k)} /><span><span className="pg-ico"><I size={24} aria-hidden /></span><i className="pg-tick" aria-hidden><Check size={16} strokeWidth={3} /></i><b>{t}</b><small>{d}</small><span className="pg-marcas">{m2.map((x) => <em key={x}>{x}</em>)}</span></span></label>)}</div>}
     {m === "epayco" ? <div className="pg-cuerpo"><h2>Paga en línea con ePayco</h2><p>Se abre una ventana segura de ePayco. Eliges tu medio de pago y, cuando se confirme, creas tu contraseña aquí mismo.</p>
-      {error && <p className="msg err" role="alert">{error}</p>}<button className="lp-b wide" onClick={pagar} disabled={cargando}>{cargando ? "Abriendo ePayco…" : `Pagar ${precio}`}</button><p className="help">Adjudica no ve ni guarda los datos de tu tarjeta o tu banco.</p></div>
-      : <div className="pg-cuerpo"><h2>Paga con Nequi o desde tu banco</h2><ol><li>Abre Nequi o la app de tu banco y elige enviar dinero a una llave (Bre-B).</li><li>Pega la llave y revisa que aparezca <b>{titular}</b>.</li><li>Envía el valor exacto y vuelve aquí a reportarlo.</li></ol>
+      {error && <p className="msg err" role="alert">{error}</p>}<button className="pg-pagar" onClick={pagar} disabled={cargando}><Lock size={21} aria-hidden /><span>{cargando ? "Abriendo ePayco…" : `Pagar ${precio}`}</span><ArrowRight size={23} aria-hidden /></button><p className="help">Adjudica no ve ni guarda los datos de tu tarjeta o tu banco.</p></div>
+      : <div className="pg-cuerpo llave"><h2>Paga con Nequi o desde tu banco</h2><ol><li>Abre Nequi o la app de tu banco y elige enviar dinero a una llave (Bre-B).</li><li>Pega la llave y revisa que aparezca <b>{titular}</b>.</li><li>Envía el valor exacto y vuelve aquí a reportarlo.</li></ol>
         <div className="pg-datos"><Copiar nombre="Llave" texto={llave} visible={llave} /><Copiar nombre="Valor" texto={String(monto)} visible={precio} /><Copiar nombre="Mensaje, si tu app lo permite" texto={codigo} visible={codigo} /></div>
-        <Form action={reportarLlave} submit="Ya hice el pago" btn="lp-b wide" className="grid-f"><input type="hidden" name="id" value={id} /><label className="field"><span>¿A nombre de quién salió el pago?</span><input name="payer" autoComplete="name" required maxLength={120} /></label><label className="field"><span>Número del comprobante</span><input name="note" required maxLength={80} autoComplete="off" /></label></Form>
+        <Form action={reportarLlave} submit={<><Check size={22} aria-hidden /><span>Ya hice el pago</span><ArrowRight size={23} aria-hidden /></>} btn="pg-pagar" className="grid-f"><input type="hidden" name="id" value={id} /><label className="field"><span>¿A nombre de quién salió el pago?</span><input name="payer" autoComplete="name" required maxLength={120} /></label><label className="field"><span>Número del comprobante</span><input name="note" required maxLength={80} autoComplete="off" /></label></Form>
         <p className="help">Verificamos que el dinero haya llegado y activamos tu plan. Te avisamos por correo.</p></div>}
   </div>;
 }
