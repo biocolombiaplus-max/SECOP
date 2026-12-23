@@ -3,7 +3,8 @@ import { norm } from "./format";
 /** Conjuntos oficiales de Colombia Compra Eficiente en datos.gov.co */
 const PROCESOS = "p6dx-8zbt";
 const CONTRATOS = "jbjy-vk9h";
-const ARCHIVOS = "dmgg-8hin";
+/** El portal separa los archivos por año. Cuando publique uno nuevo, agrégalo aquí. */
+const ARCHIVOS: Record<string, string> = { "2026": "dmgg-8hin", "2025": "h4m3-b4e2", "2024": "nbae-kzan", "2023": "3skv-9na7", "2022": "kgcd-kt7i" };
 
 export interface Proceso {
   id: string; ref: string; portafolio: string; entidad: string; nit: string; depto: string; ciudad: string; orden: string;
@@ -51,14 +52,11 @@ export const DEPARTAMENTOS = [
 ];
 
 export const lit = (s: string) => `'${s.replace(/'/g, "''")}'`;
-/** Las palabras se comparan con y sin tildes; los comodines del usuario se eliminan. */
-export function variantes(term: string): string[] {
-  const t = term.replace(/[%_\\]/g, " ").replace(/\s+/g, " ").trim().toUpperCase();
-  const flat = norm(t).toUpperCase();
-  return [...new Set([t, flat])].filter(Boolean);
+/** El comodín "_" va solo donde puede haber una tilde: así «auditoria» y «AUDITORÍA» coinciden, sin confundir «salud» con «sólido». */
+export function patron(term: string) {
+  return term.replace(/[%_\\]/g, " ").trim().split(/\s+/).map((w) => (/[^\x00-\x7f]/.test(w) ? w : conTildes(w)).toUpperCase().replace(/[^\x00-\x7f]/g, "_")).join(" ");
 }
-const contiene = (cols: string[], term: string) =>
-  `(${variantes(term).flatMap((v) => cols.map((c) => `upper(${c}) like ${lit(`%${v}%`)}`)).join(" or ")})`;
+const contiene = (cols: string[], term: string) => `(${cols.map((c) => `upper(${c}) like ${lit(`%${patron(term)}%`)}`).join(" or ")})`;
 
 export const terminos = (s: string) => s.split(/[,;\n]/).map((x) => x.trim()).filter(Boolean).slice(0, 25);
 export const codigoUnspsc = (s: string) => s.replace(/^v1\./i, "").replace(/\D/g, "").slice(0, 8);
@@ -67,6 +65,9 @@ export const prefijoUnspsc = (s: string) => codigoUnspsc(s).replace(/(00)+$/, ""
 
 /** Hora colombiana sin zona, que es como SECOP publica sus fechas. */
 const hora = (d: Date) => new Date(+d - 5 * 36e5).toISOString().slice(0, 19);
+
+const NO_VIGENTES = ["Borrador", "Cancelado", "En aprobación", "Aprobado", "Seleccionado"];
+export const DIAS_HISTORICO = 180;
 
 export function construirWhere(f: Filtros, now = new Date()): string {
   const w: string[] = [];
@@ -83,13 +84,15 @@ export function construirWhere(f: Filtros, now = new Date()): string {
   if (f.entidad.trim()) w.push(contiene(["entidad"], f.entidad));
   const mods = MODALIDADES.filter((m) => f.modalidades.includes(m.key));
   if (mods.length) w.push(`(${mods.map((m) => m.where).join(" or ")})`);
-  else if (f.ofertables) w.push(`not ${DIRECTA} and not ${ESPECIAL}`);
+  else if (f.ofertables) w.push(`(${MODALIDADES.filter((m) => m.ofertable).map((m) => m.where).join(" or ")})`);
   if (f.departamentos.length) w.push(`departamento_entidad in (${f.departamentos.map(lit).join(",")})`);
   if (f.min != null) w.push(`precio_base >= ${Number(f.min)}`);
   if (f.max != null) w.push(`precio_base <= ${Number(f.max)}`);
-  if (f.abiertas)
-    w.push(`estado_de_apertura_del_proceso='Abierto' and (fecha_de_recepcion_de is null or fecha_de_recepcion_de > ${lit(hora(now))})`);
-  if (f.publicadoDias) w.push(`fecha_de_publicacion_del >= ${lit(hora(new Date(+now - f.publicadoDias * 864e5)))}`);
+  // El portal marca «Abierto» en miles de borradores y contratos sin fecha: solo cuenta lo que tiene un cierre futuro.
+  if (f.abiertas) w.push(`estado_de_apertura_del_proceso='Abierto' and fecha_de_recepcion_de > ${lit(hora(now))} and estado_del_procedimiento not in (${NO_VIGENTES.map(lit).join(",")})`);
+  // Sin un cierre futuro hay que acotar por fecha: el histórico completo no responde a tiempo.
+  const dias = f.publicadoDias ?? (f.abiertas ? null : DIAS_HISTORICO);
+  w.push(dias ? `fecha_de_publicacion_del >= ${lit(hora(new Date(+now - dias * 864e5)))}` : "fecha_de_publicacion_del is not null");
   return w.join(" and ");
 }
 
@@ -121,7 +124,7 @@ async function soda(ds: string, params: Record<string, string>, fresh = false): 
 const n = (v: any) => (v == null || v === "" || isNaN(Number(v)) ? null : Number(v));
 const s = (v: any) => {
   const t = v == null ? "" : String(v).trim();
-  return /^(no definido|no adjudicado|n\/a|nd)$/i.test(t) ? "" : t;
+  return /^(no definido|no especificado|no adjudicado|n\/a|nd)$/i.test(t) ? "" : t;
 };
 const f = (v: any) => (v ? `${String(v).slice(0, 19)}-05:00` : null);
 const link = (v: any) => {
@@ -135,7 +138,7 @@ export function mapear(r: any): Proceso {
     depto: s(r.departamento_entidad), ciudad: s(r.ciudad_entidad), orden: s(r.ordenentidad), nombre: s(r.nombre_del_procedimiento),
     descripcion: s(r.descripci_n_del_procedimiento), fase: s(r.fase), estado: s(r.estado_del_procedimiento) || s(r.estado_resumen),
     abierto: norm(s(r.estado_de_apertura_del_proceso)) === "abierto", modalidad: s(r.modalidad_de_contratacion),
-    justificacion: s(r.justificaci_n_modalidad_de), tipo: s(r.tipo_de_contrato), precio: n(r.precio_base),
+    justificacion: s(r.justificaci_n_modalidad_de), tipo: s(r.tipo_de_contrato), precio: n(r.precio_base) || null,
     duracion: n(r.duracion) ? `${r.duracion} ${s(r.unidad_de_duracion)}`.trim() : "",
     publicado: f(r.fecha_de_publicacion_del), actualizado: f(r.fecha_de_ultima_publicaci), cierre: f(r.fecha_de_recepcion_de),
     unspsc: codigoUnspsc(s(r.codigo_principal_de_categoria)), adjudicado: norm(s(r.adjudicado)) === "si",
@@ -166,16 +169,15 @@ export async function buscar(fil: Filtros, o: { orden?: string; pagina?: number;
   const limite = o.limite ?? 20;
   const where = construirWhere(fil);
   const orden = ORDENES[o.orden ?? ""] ?? ORDENES.recientes;
-  const extra = o.orden === "cierre" ? `${where ? " and " : ""}fecha_de_recepcion_de is not null` : "";
-  const w: Record<string, string> = where || extra ? { $where: where + extra } : {};
+  const extra = o.orden === "cierre" ? " and fecha_de_recepcion_de is not null" : "";
   const rows = await soda(PROCESOS, {
-    ...w, $order: `${orden.soql}, id_del_proceso`, $limit: String(limite), $offset: String(((o.pagina ?? 1) - 1) * limite),
+    $where: where + extra, $order: `${orden.soql}, id_del_proceso`, $limit: String(limite), $offset: String(((o.pagina ?? 1) - 1) * limite),
   }, o.fresh);
   return { procesos: unicos(rows.map(mapear)), leidos: rows.length };
 }
 export async function contar(fil: Filtros) {
   const w = construirWhere(fil);
-  const [r] = await soda(PROCESOS, { $select: "count(*) as total,sum(precio_base) as valor", ...(w ? { $where: w } : {}) });
+  const [r] = await soda(PROCESOS, { $select: "count(*) as total,sum(precio_base) as valor", $where: w });
   return { total: n(r?.total) ?? 0, valor: n(r?.valor) ?? 0 };
 }
 export async function obtener(ids: string[], fresh = false): Promise<Proceso[]> {
@@ -196,7 +198,7 @@ export async function obtener(ids: string[], fresh = false): Promise<Proceso[]> 
 export interface Archivo { nombre: string; descripcion: string; fecha: string | null; url: string }
 export async function archivos(p: Proceso): Promise<Archivo[]> {
   if (!p.portafolio) return [];
-  const rows = await soda(ARCHIVOS, { $where: `proceso=${lit(p.portafolio)}`, $limit: "100", $order: "fecha_carga desc" });
+  const rows = await soda(ARCHIVOS[p.publicado?.slice(0, 4) ?? ""] ?? ARCHIVOS["2026"], { $where: `proceso=${lit(p.portafolio)}`, $limit: "100", $order: "fecha_carga desc" });
   return rows.map((r) => ({
     nombre: s(r.nombre_archivo), descripcion: s(r.descripci_n), fecha: r.fecha_carga ? String(r.fecha_carga).slice(0, 10) : null,
     url: link(r.url_descarga_documento),
@@ -213,7 +215,8 @@ export const mediana = (v: number[]) => {
 export async function historialPrecios(p: Proceso) {
   const clase = p.unspsc.slice(0, 4);
   if (!clase) return null;
-  const base = `adjudicado='Si' and precio_base > 0 and valor_total_adjudicacion > 0 and codigo_principal_de_categoria like ${lit(`V1.${clase}%`)} and not ${DIRECTA} and not ${ESPECIAL}`;
+  const desde = hora(new Date(Date.now() - 3 * 365 * 864e5));
+  const base = `adjudicado='Si' and fecha_de_publicacion_del >= ${lit(desde)} and precio_base > 0 and valor_total_adjudicacion > 0 and codigo_principal_de_categoria like ${lit(`V1.${clase}%`)} and not ${DIRECTA} and not ${ESPECIAL}`;
   const pedir = (extra: string) => soda(PROCESOS, { $where: base + extra, $order: "fecha_de_publicacion_del desc", $limit: "300" });
   let rows = await pedir(` and nit_entidad=${lit(p.nit)}`), ambito = "esta entidad";
   if (rows.length < 5) { rows = await pedir(` and departamento_entidad=${lit(p.depto)}`); ambito = p.depto; }
@@ -230,29 +233,43 @@ export async function historialPrecios(p: Proceso) {
 
 export interface Mercado {
   total: number; valor: number; promedio: number;
-  proveedores: { nombre: string; doc: string; contratos: number; valor: number }[];
+  proveedores: { nombre: string; contratos: number; valor: number }[];
   entidades: { nombre: string; contratos: number; valor: number }[];
   recientes: { entidad: string; proveedor: string; objeto: string; valor: number; fecha: string | null; url: string }[];
 }
+const TILDES = new Map("auditoría médica médico médicas médicos clínico clínica clínicos clínicas público pública públicos públicas enfermería asesoría consultoría interventoría tecnología tecnológico biomédico biomédicos quirúrgico diagnóstico diagnósticos odontología odontológico radiología imágenes análisis exámenes técnico técnica logístico logística estratégica estratégicas electrónica informática cafetería papelería vehículos farmacéutico psicología fisioterapia oncología".split(" ").map((w) => [norm(w), w]));
+/** El índice del portal distingue tildes: se consulta la frase con tildes y sin ellas. */
+export function conTildes(t: string) {
+  return norm(t).split(/\s+/).map((w) => TILDES.get(w) ?? w.replace(/cion$/, "ción").replace(/sion$/, "sión")).join(" ");
+}
 export async function mercado(o: { q: string; depto: string; proveedor: string; anio: number }): Promise<Mercado> {
   const w = [`fecha_de_firma >= '${o.anio}-01-01T00:00:00' and fecha_de_firma < '${o.anio + 1}-01-01T00:00:00'`, "valor_del_contrato > 0"];
-  const t = terminos(o.q);
-  if (t.length) w.push(`(${t.map((x) => contiene(["descripcion_del_proceso"], x)).join(" or ")})`);
   if (o.depto) w.push(`departamento=${lit(o.depto)}`);
-  if (o.proveedor.trim()) w.push(contiene(["proveedor_adjudicado"], o.proveedor));
-  const $where = w.join(" and ");
-  const [tot, prov, ent, rec] = await Promise.all([
-    soda(CONTRATOS, { $select: "count(*) as c,sum(valor_del_contrato) as v", $where }),
-    soda(CONTRATOS, { $select: "proveedor_adjudicado,documento_proveedor,count(*) as c,sum(valor_del_contrato) as v", $where, $group: "proveedor_adjudicado,documento_proveedor", $order: "v desc", $limit: "10" }),
-    soda(CONTRATOS, { $select: "nombre_entidad,count(*) as c,sum(valor_del_contrato) as v", $where, $group: "nombre_entidad", $order: "v desc", $limit: "10" }),
-    soda(CONTRATOS, { $select: "nombre_entidad,proveedor_adjudicado,descripcion_del_proceso,valor_del_contrato,fecha_de_firma,urlproceso", $where, $order: "fecha_de_firma desc", $limit: "15" }),
+  const frase = norm((terminos(o.q)[0] ?? "").replace(/["%_\\]/g, " ")).replace(/\s+/g, " ").trim(), prov = o.proveedor.replace(/["%_\\]/g, " ").trim();
+  if (prov) w.push(contiene(["proveedor_adjudicado"], prov));
+  const con = conTildes(frase), marcadas = con.split(" ").filter((x) => x !== norm(x));
+  const consultas = [{ q: [con, prov].filter(Boolean).join(" "), w: w.join(" and ") }];
+  // La segunda consulta excluye lo que ya trajo la primera, para no sumar dos veces.
+  if (marcadas.length) consultas.push({ q: [frase, prov].filter(Boolean).join(" "), w: [...w, `not (${marcadas.map((x) => `upper(descripcion_del_proceso) like ${lit(`%${x.toUpperCase()}%`)}`).join(" and ")})`].join(" and ") });
+  const pedir = async (p: Record<string, string>) => (await Promise.all(consultas.map((c) => soda(CONTRATOS, { ...p, $where: c.w, $q: c.q })))).flat();
+  const [tot, prv, ent, rec] = await Promise.all([
+    pedir({ $select: "count(*) as c,sum(valor_del_contrato) as v" }),
+    pedir({ $select: "proveedor_adjudicado as k,count(*) as c,sum(valor_del_contrato) as v", $group: "k", $order: "v desc", $limit: "60" }),
+    pedir({ $select: "nombre_entidad as k,count(*) as c,sum(valor_del_contrato) as v", $group: "k", $order: "v desc", $limit: "60" }),
+    pedir({ $select: "nombre_entidad,proveedor_adjudicado,descripcion_del_proceso,valor_del_contrato,fecha_de_firma,urlproceso", $order: "fecha_de_firma desc", $limit: "15" }),
   ]);
-  const total = n(tot[0]?.c) ?? 0, valor = n(tot[0]?.v) ?? 0;
+  const juntar = (rows: any[]) => {
+    const m = new Map<string, { nombre: string; contratos: number; valor: number }>();
+    for (const r of rows) {
+      const nombre = s(r.k) || "Sin nombre publicado", x = m.get(nombre) ?? { nombre, contratos: 0, valor: 0 };
+      x.contratos += n(r.c) ?? 0; x.valor += n(r.v) ?? 0; m.set(nombre, x);
+    }
+    return [...m.values()].sort((a, b) => b.valor - a.valor).slice(0, 10);
+  };
+  const total = tot.reduce((a, r) => a + (n(r.c) ?? 0), 0), valor = tot.reduce((a, r) => a + (n(r.v) ?? 0), 0);
   return {
-    total, valor, promedio: total ? valor / total : 0,
-    proveedores: prov.map((r) => ({ nombre: s(r.proveedor_adjudicado) || "Sin nombre", doc: s(r.documento_proveedor), contratos: n(r.c) ?? 0, valor: n(r.v) ?? 0 })),
-    entidades: ent.map((r) => ({ nombre: s(r.nombre_entidad), contratos: n(r.c) ?? 0, valor: n(r.v) ?? 0 })),
-    recientes: rec.map((r) => ({ entidad: s(r.nombre_entidad), proveedor: s(r.proveedor_adjudicado), objeto: s(r.descripcion_del_proceso), valor: n(r.valor_del_contrato) ?? 0, fecha: r.fecha_de_firma ? String(r.fecha_de_firma).slice(0, 10) : null, url: link(r.urlproceso) })),
+    total, valor, promedio: total ? valor / total : 0, proveedores: juntar(prv), entidades: juntar(ent),
+    recientes: rec.sort((a, b) => String(b.fecha_de_firma).localeCompare(String(a.fecha_de_firma))).slice(0, 15).map((r) => ({ entidad: s(r.nombre_entidad), proveedor: s(r.proveedor_adjudicado), objeto: s(r.descripcion_del_proceso), valor: n(r.valor_del_contrato) ?? 0, fecha: r.fecha_de_firma ? String(r.fecha_de_firma).slice(0, 10) : null, url: link(r.urlproceso) })),
   };
 }
 

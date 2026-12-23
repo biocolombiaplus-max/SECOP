@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { FILTROS_VACIOS, construirWhere, esOfertable, filtrosDeParams, mapear, paramsDeFiltros, prefijoUnspsc, unicos } from "@/lib/secop";
+import { FILTROS_VACIOS, conTildes, patron, construirWhere, esOfertable, filtrosDeParams, mapear, paramsDeFiltros, prefijoUnspsc, unicos } from "@/lib/secop";
 import { countdown, daysUntil, parseDecimal, parseMoney, urgency } from "@/lib/format";
 import { afinidad, verificar } from "@/lib/match";
 import { pesosEnLetras } from "@/lib/docs/letras";
@@ -12,7 +12,12 @@ describe("consulta al SECOP", () => {
   });
   it("busca con y sin tildes", () => {
     const w = construirWhere({ ...FILTROS_VACIOS, q: "auditoría" });
-    expect(w).toContain("%AUDITORÍA%"); expect(w).toContain("%AUDITORIA%");
+    expect(w).toContain("'%AUDITOR_A%'"); expect(patron("salud")).toBe("SALUD"); expect(patron("AUDITORÍA  médica")).toBe(patron("auditoria medica"));
+    expect(conTildes("auditoria medica")).toBe("auditoría médica"); expect(conTildes("capacitacion")).toBe("capacitación");
+  });
+  it("acota el histórico y descarta borradores", () => {
+    expect(construirWhere({ ...FILTROS_VACIOS, abiertas: false })).toMatch(/fecha_de_publicacion_del >= /);
+    expect(construirWhere(FILTROS_VACIOS)).toContain("'Borrador'");
   });
   it("compara el cierre en hora colombiana", () => {
     expect(construirWhere(FILTROS_VACIOS, new Date("2026-12-23T03:00:00Z"))).toContain("'2026-12-22T22:00:00'");

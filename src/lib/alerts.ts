@@ -20,7 +20,7 @@ export async function correrBusqueda(s: Search, c: Company) {
   let nuevas = 0;
   const vistos: Proceso[] = [];
   for (let pagina = 1; pagina <= 5; pagina++) {
-    const r = await buscar({ ...s.filters, abiertas: true, publicadoDias: s.filters.publicadoDias ?? 45 }, { limite: 200, pagina, fresh: true });
+    const r = await buscar({ ...s.filters, abiertas: true, publicadoDias: null }, { limite: 200, pagina, fresh: true });
     vistos.push(...r.procesos);
     if (r.leidos < 200) break;
   }

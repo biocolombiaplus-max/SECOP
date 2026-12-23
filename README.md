@@ -50,7 +50,7 @@ Pruebas: `npm test`. No necesitan internet.
 
 ## Límites que conviene conocer
 
-- La fuente es datos.gov.co, que publica con retraso frente al SECOP II. En procesos de plazo muy corto, revisa también la plataforma oficial.
+- La fuente es datos.gov.co, que publica con retraso frente al SECOP II (en la prueba del 23 de diciembre de 2026, lo más reciente era del día 20). En procesos de plazo muy corto, como la mínima cuantía, revisa también la plataforma oficial.
 - Cubre SECOP II. No incluye SECOP I ni la Tienda Virtual del Estado.
 - No presenta ofertas por ti: eso se hace en SECOP II con el usuario de la empresa.
 - Las plantillas son una base. Si el pliego trae formato propio, usa ese, y haz revisar los documentos legales antes de firmar.

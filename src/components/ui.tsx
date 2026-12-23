@@ -29,6 +29,7 @@ export function Ficha({ p, c, extra, tag }: { p: Proceso; c: Criterios; extra?: 
         <div className="meta">
           {tag}
           <span className="tag">{p.modalidad || "Modalidad sin definir"}</span>
+          {/observaciones/i.test(p.fase) && p.abierto && <span className="tag brand">Pliego en borrador</span>}
           {!esOfertable(p.modalidad) && <span className="tag warm">No recibe ofertas</span>}
           {!p.abierto && <span className="tag">{p.adjudicado ? "Adjudicado" : p.estado || "Cerrado"}</span>}
           {a.score != null && <span className={`tag ${nivel(a.score)}`} title={a.razones.map((r) => r.texto).join("\n")}>Afinidad {a.score} %</span>}
