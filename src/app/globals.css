@@ -155,3 +155,4 @@ dialog { border: 1px solid var(--line); border-radius: 16px; padding: 24px; widt
 }
 @media (max-width: 640px) { .tag { white-space: normal; } .checks .btn { white-space: normal; text-align: left; } .split, .split.buscar { grid-template-columns: minmax(0, 1fr); } .ficha { grid-template-columns: 72px minmax(0, 1fr); gap: 14px; padding: 14px; } .ficha .val { grid-column: 1 / -1; flex-direction: row; justify-content: space-between; align-items: center; text-align: left; } .panel { padding: 18px 16px; } .list > *, .panel.flush > .between { padding-inline: 16px; } .item { grid-template-columns: 26px minmax(0, 1fr); } .item > :last-child:not(:nth-child(2)) { grid-column: 2; } .top .btn { flex: 1; } }
 @media (prefers-reduced-motion: reduce) { * { animation: none !important; } }
+.adm-ico { display: grid; place-items: center; width: 54px; height: 54px; border-radius: 15px; background: #2f45f5; color: #fff; }

@@ -1,4 +1,4 @@
-import { ArrowRight, Check, Minus } from "lucide-react";
+import { ArrowRight, Check, Minus, ShieldCheck } from "lucide-react";
 import type { Metadata } from "next";
 import Link from "next/link";
 import { BuscadorVivo, Solicitud } from "@/components/landing";
@@ -47,6 +47,6 @@ export default async function Landing() {
       <section className="lp-w lp-faq" id="preguntas"><h2>Preguntas frecuentes</h2><div>{FAQ.map(([q, a]) => <details key={q}><summary>{q}</summary><p>{a}</p></details>)}</div></section>
       <section className="lp-cta" id="cuenta"><div className="lp-w"><div><h2>Empieza este mes</h2><p>Deja tus datos, elige cómo pagar y crea tu cuenta.</p>{wa && <a className="lp-b alt" href={`https://wa.me/${wa}?text=${encodeURIComponent("Hola, quiero información de Adjudica")}`}>Prefiero WhatsApp</a>}</div><Solicitud planes={PLANES.map((p) => ({ key: p.key, nombre: p.nombre, precio: money(p.precio) }))} /></div></section>
     </main>
-    <footer className="lp-w lp-foot"><span className="brand"><Marca /></span><p>Adjudica es un servicio privado e independiente. No tiene vínculo con Colombia Compra Eficiente ni con el SECOP.</p><nav aria-label="Legal"><Link href="/privacidad">Política de datos</Link>{v?.email && <a href={`mailto:${v.email}`}>{v.email}</a>}<Link href="/ingresar">Ingresar</Link></nav></footer>
+    <footer className="lp-w lp-foot"><span className="brand"><Marca /></span><p>Adjudica es un servicio privado e independiente. No tiene vínculo con Colombia Compra Eficiente ni con el SECOP.</p><nav aria-label="Legal"><Link href="/privacidad">Política de datos</Link>{v?.email && <a href={`mailto:${v.email}`}>{v.email}</a>}<Link href="/ingresar">Ingresar</Link></nav><Link href="/admin" prefetch={false} className="lp-adm"><span><ShieldCheck size={22} aria-hidden /></span><b>Panel administrativo<small>Solo personal autorizado</small></b><ArrowRight size={19} aria-hidden /></Link></footer>
   </div>;
 }

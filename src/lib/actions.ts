@@ -44,7 +44,7 @@ export async function ingresar(_: Res, f: F): Promise<Res> {
   const ip = ((await headers()).get("x-forwarded-for") ?? "").split(",")[0].trim(), key = `${email}|${ip}`;
   const n = await one<{ c: number }>("select count(*)::int c from login_attempts where key=$1 and at>now()-interval '15 minutes'", [key]);
   if ((n?.c ?? 0) >= 8) return { error: "Demasiados intentos. Espera 15 minutos." };
-  const u = await one<{ id: string; password_hash: string; active: boolean }>("select id,password_hash,active from users where email=$1", [email]);
+  const u = await one<{ id: string; password_hash: string; active: boolean; role: string }>("select id,password_hash,active,role from users where email=$1", [email]);
   const ok = await checkPassword(String(f.get("password") ?? ""), u?.password_hash ?? `${"0".repeat(32)}:${"0".repeat(128)}`);
   if (!u || !ok || !u.active) {
     await q("insert into login_attempts(key) values($1)", [key]);
@@ -52,7 +52,7 @@ export async function ingresar(_: Res, f: F): Promise<Res> {
   }
   await q("delete from login_attempts where key=$1", [key]);
   await startSession(u.id);
-  redirect("/inicio");
+  redirect(f.get("panel") && u.role === "admin" ? "/clientes" : "/inicio");
 }
 export async function salir() { await endSession(); redirect("/ingresar"); }
 export async function cambiarEmpresa(f: F) {
