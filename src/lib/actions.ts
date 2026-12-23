@@ -595,6 +595,11 @@ export async function atenderLead(f: F) {
   await q("update leads set state=case when state='nuevo' then 'atendido' else 'nuevo' end where id=$1", [t(f, "id")]);
   revalidatePath("/clientes");
 }
+export async function eliminarLead(f: F) {
+  await adminCtx();
+  if (uuid(t(f, "id"))) await q("delete from leads where id=$1", [t(f, "id")]);
+  revalidatePath("/clientes");
+}
 const FECHA = /^\d{4}-\d{2}-\d{2}$/;
 export async function crearCliente(_: Res, f: F): Promise<Res> {
   await adminCtx();
