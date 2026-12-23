@@ -13,4 +13,5 @@ jobs:
       - env:
           APP_URL: ${{ vars.APP_URL }}
           CRON_SECRET: ${{ secrets.CRON_SECRET }}
-        run: curl -fsS --max-time 320 -H "Authorization: Bearer $CRON_SECRET" "${APP_URL%/}/api/cron"
+        run: |
+          curl -fsS --max-time 320 -H "Authorization: Bearer $CRON_SECRET" "${APP_URL%/}/api/cron"
