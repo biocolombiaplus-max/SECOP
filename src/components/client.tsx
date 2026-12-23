@@ -1,0 +1,127 @@
+"use client";
+import Link from "next/link";
+import { usePathname, useRouter } from "next/navigation";
+import { Bell, Building2, CalendarDays, FileText, FolderOpen, Home, KanbanSquare, LineChart, Menu, Search, Settings, Sparkles, Upload, X } from "lucide-react";
+import { useActionState, useEffect, useRef, useState, useTransition } from "react";
+import { useFormStatus } from "react-dom";
+import { registrarDoc, type NuevoDoc, type Res } from "@/lib/actions";
+
+type Accion = (p: Res, f: FormData) => Promise<Res>;
+
+export function Sidebar({ brand, foot, nuevas }: { brand: React.ReactNode; foot: React.ReactNode; nuevas: number }) {
+  const path = usePathname(), [open, setOpen] = useState(false);
+  useEffect(() => setOpen(false), [path]);
+  const items = [
+    ["/", "Inicio", Home], ["/buscar", "Buscar procesos", Search], ["/oportunidades", "Oportunidades", Sparkles], ["/alertas", "Alertas", Bell],
+    ["/postulaciones", "Postulaciones", KanbanSquare], ["/agenda", "Agenda", CalendarDays], ["/documentos", "Documentos", FolderOpen],
+    ["/generador", "Generar documentos", FileText], ["/mercado", "Mercado", LineChart], ["/empresa", "Mi empresa", Building2], ["/ajustes", "Ajustes", Settings],
+  ] as const;
+  return (
+    <aside className={`side ${open ? "open" : ""}`}>
+      <div className="side-h">{brand}<button className="btn quiet icon menu-b" aria-expanded={open} aria-label="Menú" onClick={() => setOpen(!open)}>{open ? <X size={20} /> : <Menu size={20} />}</button></div>
+      <nav className="nav" aria-label="Principal">
+        {items.map(([href, label, I]) => {
+          const on = href === "/" ? path === "/" : path.startsWith(href) || (href === "/buscar" && path.startsWith("/proceso"));
+          return <Link key={href} href={href} aria-current={on ? "page" : undefined}><I size={18} strokeWidth={1.9} />{label}{href === "/oportunidades" && nuevas > 0 && <span className="count num">{nuevas > 999 ? "999+" : nuevas}</span>}</Link>;
+        })}
+      </nav>
+      {foot}
+    </aside>
+  );
+}
+
+export function Submit({ children, className = "btn pri", ...r }: React.ButtonHTMLAttributes<HTMLButtonElement>) {
+  const { pending } = useFormStatus();
+  return <button {...r} type="submit" className={className} disabled={pending || r.disabled} aria-busy={pending}>{pending ? "Un momento…" : children}</button>;
+}
+export function Msg({ r }: { r: Res }) {
+  return <div aria-live="polite" style={{ display: "contents" }}>{r.error ? <p className="msg err">{r.error}</p> : r.ok ? <p className="msg ok">{r.ok}</p> : null}</div>;
+}
+/** Formulario con estado: conserva lo escrito si algo falla y muestra el resultado. */
+export function Form({ action, children, submit, className = "stack-s", reset, btn, foot }: { action: Accion; children?: React.ReactNode; submit: React.ReactNode; className?: string; reset?: boolean; btn?: string; foot?: React.ReactNode }) {
+  const ref = useRef<HTMLFormElement>(null);
+  const [r, run, pending] = useActionState(action, {} as Res);
+  const [, start] = useTransition();
+  useEffect(() => { if (r.ok && reset) ref.current?.reset(); }, [r, reset]);
+  return (
+    <form ref={ref} className={className} onSubmit={(e) => { e.preventDefault(); const f = new FormData(e.currentTarget); start(() => run(f)); }}>
+      {children}
+      <div className="stack-s full"><Msg r={r} /><div className="row"><button className={btn ?? "btn pri"} disabled={pending} aria-busy={pending}>{pending ? "Un momento…" : submit}</button>{foot}</div></div>
+    </form>
+  );
+}
+export function Confirm({ action, id, children, ask, className = "btn sm quiet bad", label }: { action: (f: FormData) => Promise<void>; id: string; children: React.ReactNode; ask: string; className?: string; label?: string }) {
+  return <form action={action} onSubmit={(e) => { if (!confirm(ask)) e.preventDefault(); }} style={{ display: "inline" }}><input type="hidden" name="id" value={id} /><Submit className={className} aria-label={label} title={label}>{children}</Submit></form>;
+}
+export function Dialog({ label, title, children, className = "btn" }: { label: React.ReactNode; title: string; children: React.ReactNode; className?: string }) {
+  const ref = useRef<HTMLDialogElement>(null), [open, setOpen] = useState(false);
+  return <><button type="button" className={className} onClick={() => { setOpen(true); ref.current?.showModal(); }}>{label}</button>
+    <dialog ref={ref} aria-label={title} onClose={() => setOpen(false)} onClick={(e) => { if (e.target === ref.current) ref.current?.close(); }}>
+      <div className="between" style={{ marginBottom: 18 }}><h2>{title}</h2><button type="button" className="btn quiet icon" aria-label="Cerrar" onClick={() => ref.current?.close()}><X size={19} /></button></div>{open && children}
+    </dialog></>;
+}
+
+const PARTE = 3 * 1024 * 1024;
+export async function subir(file: File, progreso?: (p: number) => void): Promise<string> {
+  const leer = async (r: Response) => { const j = await r.json().catch(() => ({})); if (!r.ok) throw new Error(j.error || "La subida falló. Revisa tu conexión e intenta de nuevo."); return j; };
+  const { id } = await leer(await fetch("/api/files", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ name: file.name, mime: file.type, size: file.size }) }));
+  const n = Math.ceil(file.size / PARTE);
+  for (let i = 0; i < n; i++) {
+    await leer(await fetch(`/api/files/${id}?i=${i}`, { method: "PUT", headers: { "content-type": "application/octet-stream" }, body: file.slice(i * PARTE, (i + 1) * PARTE) }));
+    progreso?.(Math.round((100 * (i + 1)) / n));
+  }
+  return id;
+}
+export function Subir({ categorias, category, itemId, bidId, onDone }: { categorias: { key: string; label: string; dias?: number }[]; category?: string; itemId?: string; bidId?: string; onDone?: () => void }) {
+  const [files, setFiles] = useState<File[]>([]), [r, setR] = useState<Res>({}), [p, setP] = useState<number | null>(null), [cat, setCat] = useState(category || "otros");
+  const [issued, setIssued] = useState(""), [expires, setExpires] = useState(""), [over, setOver] = useState(false);
+  const router = useRouter(), dias = categorias.find((c) => c.key === cat)?.dias;
+  const sugerir = (fecha: string, d?: number) => { if (fecha && d) { const x = new Date(`${fecha}T12:00:00Z`); x.setUTCDate(x.getUTCDate() + d); setExpires(x.toISOString().slice(0, 10)); } };
+  async function enviar(e: React.FormEvent<HTMLFormElement>) {
+    e.preventDefault();
+    if (!files.length) return setR({ error: "Elige un archivo." });
+    const f = new FormData(e.currentTarget);
+    setR({}); setP(0);
+    try {
+      for (const file of files) {
+        const d: NuevoDoc = { fileId: await subir(file, setP), name: (files.length === 1 && String(f.get("name") || "")) || file.name.replace(/\.[^.]+$/, ""), category: cat, issued, expires, bidId, itemId };
+        const x = await registrarDoc(d);
+        if (x.error) throw new Error(x.error);
+      }
+      setFiles([]); setR({ ok: files.length === 1 ? "Documento guardado" : `${files.length} documentos guardados` }); router.refresh(); onDone?.();
+    } catch (x) { setR({ error: x instanceof Error ? x.message : "La subida falló." }); } finally { setP(null); }
+  }
+  return (
+    <form className="stack-s" onSubmit={enviar}>
+      <label className={`drop ${over ? "over" : ""}`} onDragOver={(e) => { e.preventDefault(); setOver(true); }} onDragLeave={() => setOver(false)} onDrop={(e) => { e.preventDefault(); setOver(false); setFiles([...e.dataTransfer.files].slice(0, itemId ? 1 : 20)); }}>
+        <Upload size={22} style={{ margin: "0 auto 4px" }} /><span className="strong">{files.length ? files.map((f) => f.name).join(", ") : "Elige un archivo o arrástralo aquí"}</span><span className="help">PDF, Word, Excel, imágenes o ZIP de hasta 60 MB</span>
+        <input type="file" multiple={!itemId} aria-label="Archivo" onChange={(e) => setFiles([...(e.target.files ?? [])])} />
+      </label>
+      <div className="grid-f">
+        {files.length <= 1 && <label className="field full"><span>Nombre</span><input name="name" key={files[0]?.name} defaultValue={files[0]?.name.replace(/\.[^.]+$/, "")} /></label>}
+        <label className="field full"><span>Categoría</span><select value={cat} onChange={(e) => { setCat(e.target.value); sugerir(issued, categorias.find((c) => c.key === e.target.value)?.dias); }}>{categorias.map((c) => <option key={c.key} value={c.key}>{c.label}</option>)}</select></label>
+        <label className="field"><span>Fecha de expedición</span><input type="date" value={issued} onChange={(e) => { setIssued(e.target.value); sugerir(e.target.value, dias); }} /></label>
+        <label className="field"><span>Vence</span><input type="date" value={expires} onChange={(e) => setExpires(e.target.value)} /><small>{dias ? `Sugerimos ${dias} días. Ajusta según el pliego.` : "Te avisamos por correo antes de esta fecha."}</small></label>
+      </div>
+      {p != null && <div className="bar" role="progressbar" aria-valuenow={p} aria-label="Progreso de la subida"><i style={{ width: `${p}%` }} /></div>}
+      <Msg r={r} /><div><button className="btn pri" disabled={p != null}>{p != null ? `Subiendo ${p} %` : "Guardar documento"}</button></div>
+    </form>
+  );
+}
+export function LogoUp({ save }: { save: (id: string) => Promise<Res> }) {
+  const [r, setR] = useState<Res>({}), [busy, setBusy] = useState(false), router = useRouter();
+  return <div className="stack-s"><label className="btn" style={{ position: "relative", justifySelf: "start" }}><Upload size={16} />{busy ? "Subiendo…" : "Subir logo"}
+    <input type="file" accept="image/png,image/jpeg" disabled={busy} aria-label="Subir logo" style={{ position: "absolute", inset: 0, opacity: 0, cursor: "pointer" }} onChange={async (e) => {
+      const f = e.target.files?.[0]; if (!f) return;
+      if (!/^image\/(png|jpeg)$/.test(f.type)) return setR({ error: "El logo debe ser PNG o JPG." });
+      if (f.size > 3e6) return setR({ error: "El logo debe pesar menos de 3 MB." });
+      setBusy(true); try { setR(await save(await subir(f))); router.refresh(); } catch (x) { setR({ error: (x as Error).message }); } finally { setBusy(false); }
+    }} /></label><Msg r={r} /></div>;
+}
+export function BotonAccion({ run, children, className = "btn" }: { run: () => Promise<Res>; children: React.ReactNode; className?: string }) {
+  const [r, setR] = useState<Res>({}), [p, start] = useTransition();
+  return <div className="stack-s"><div><button className={className} disabled={p} onClick={() => start(async () => setR(await run()))}>{p ? "Un momento…" : children}</button></div><Msg r={r} /></div>;
+}
+export function AutoSelect(p: React.SelectHTMLAttributes<HTMLSelectElement>) {
+  return <select {...p} onChange={(e) => e.currentTarget.form?.requestSubmit()} />;
+}

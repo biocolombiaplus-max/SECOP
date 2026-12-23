@@ -1,0 +1,435 @@
+"use server";
+import { revalidatePath } from "next/cache";
+import { headers } from "next/headers";
+import { redirect } from "next/navigation";
+import { adminCtx, ctx, endSession, session, startSession, type Ctx } from "./auth";
+import { correrBusqueda, correoAlerta, correrTodo } from "./alerts";
+import { checkPassword, encrypt, hashPassword, safeEqual } from "./crypto";
+import { getSetting, one, q, setSetting } from "./db";
+import { PLANTILLAS, requisitos } from "./docs/templates";
+import { CAMPOS, rellenar, totales, valores, type BidRow, type Exp, type Linea } from "./docs/vars";
+import { parseDecimal, parseMoney, splitList, today } from "./format";
+import { INDICADORES } from "./match";
+import { layout, sendMail, smtp, type Smtp } from "./mail";
+import { DEPARTAMENTOS, codigoUnspsc, filtrosDeParams, obtener, type Proceso } from "./secop";
+import { ETAPAS } from "./etapas";
+
+export interface Res { ok?: string; error?: string }
+type F = FormData;
+const t = (f: F, k: string, max = 500) => String(f.get(k) ?? "").trim().slice(0, max);
+const EMAIL = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
+const uuid = (s: string) => /^[0-9a-f-]{36}$/i.test(s);
+const fallo = (e: unknown): Res => ({ error: e instanceof Error ? e.message : "Algo falló. Intenta de nuevo." });
+
+// ---------- Acceso ----------
+export async function configurar(_: Res, f: F): Promise<Res> {
+  if (await one("select 1 from users limit 1")) return { error: "La plataforma ya está configurada. Ingresa con tu cuenta." };
+  const clave = process.env.SETUP_KEY;
+  if (clave && !safeEqual(clave, t(f, "clave"))) return { error: "La clave de instalación no coincide." };
+  const email = t(f, "email").toLowerCase(), pass = String(f.get("password") ?? "");
+  if (!t(f, "nombre") || !t(f, "empresa")) return { error: "Escribe tu nombre y el de la empresa." };
+  if (!EMAIL.test(email)) return { error: "Revisa el correo: no parece válido." };
+  if (pass.length < 10) return { error: "La contraseña debe tener al menos 10 caracteres." };
+  // Una sola sentencia: si dos personas llegan a la vez, solo una crea la cuenta inicial.
+  const u = await one<{ id: string }>("insert into users(name,email,password_hash,role) select $1,$2,$3,'admin' where not exists(select 1 from users) returning id", [t(f, "nombre"), email, await hashPassword(pass)]);
+  if (!u) return { error: "La plataforma ya está configurada." };
+  await q("insert into companies(name,nit,data) values($1,$2,$3::jsonb)", [t(f, "empresa"), t(f, "nit", 30), JSON.stringify({ rep_cargo: "Representante legal" })]);
+  await startSession(u.id);
+  redirect("/");
+}
+export async function ingresar(_: Res, f: F): Promise<Res> {
+  const email = t(f, "email").toLowerCase();
+  const ip = ((await headers()).get("x-forwarded-for") ?? "").split(",")[0].trim(), key = `${email}|${ip}`;
+  const n = await one<{ c: number }>("select count(*)::int c from login_attempts where key=$1 and at>now()-interval '15 minutes'", [key]);
+  if ((n?.c ?? 0) >= 8) return { error: "Demasiados intentos. Espera 15 minutos." };
+  const u = await one<{ id: string; password_hash: string; active: boolean }>("select id,password_hash,active from users where email=$1", [email]);
+  const ok = await checkPassword(String(f.get("password") ?? ""), u?.password_hash ?? `${"0".repeat(32)}:${"0".repeat(128)}`);
+  if (!u || !ok || !u.active) {
+    await q("insert into login_attempts(key) values($1)", [key]);
+    return { error: "El correo o la contraseña no coinciden." };
+  }
+  await q("delete from login_attempts where key=$1", [key]);
+  await startSession(u.id);
+  redirect("/");
+}
+export async function salir() { await endSession(); redirect("/ingresar"); }
+export async function cambiarEmpresa(f: F) {
+  const c = await ctx(), id = t(f, "id");
+  if (c.companies.some((x) => x.id === id)) await q("update sessions set company_id=$1 where token_hash=$2", [id, (await session())!.token_hash]);
+  revalidatePath("/", "layout");
+  redirect("/");
+}
+
+// ---------- Empresa ----------
+export async function crearEmpresa(_: Res, f: F): Promise<Res> {
+  await adminCtx();
+  if (!t(f, "nombre")) return { error: "Escribe la razón social." };
+  const r = await one<{ id: string }>("insert into companies(name,nit,data) values($1,$2,$3::jsonb) returning id", [t(f, "nombre"), t(f, "nit", 30), JSON.stringify({ rep_cargo: "Representante legal" })]);
+  await q("update sessions set company_id=$1 where token_hash=$2", [r!.id, (await session())!.token_hash]);
+  revalidatePath("/", "layout");
+  redirect("/empresa");
+}
+export async function guardarEmpresa(_: Res, f: F): Promise<Res> {
+  const c = await ctx();
+  const data = { ...c.company.data };
+  for (const x of CAMPOS) if (f.has(x.key)) data[x.key] = t(f, x.key, 1500);
+  const malos = splitList(data.correos_alertas).filter((e) => !EMAIL.test(e));
+  if (malos.length) return { error: `Revisa estos correos: ${malos.join(", ")}` };
+  const name = f.has("name") ? t(f, "name") : c.company.name;
+  if (!name) return { error: "La razón social no puede quedar vacía." };
+  await q("update companies set name=$2,nit=$3,data=$4::jsonb where id=$1", [c.company.id, name, f.has("nit") ? t(f, "nit", 30) : c.company.nit, JSON.stringify(data)]);
+  revalidatePath("/", "layout");
+  return { ok: "Datos guardados" };
+}
+export async function guardarPerfil(_: Res, f: F): Promise<Res> {
+  const c = await ctx();
+  const min = parseMoney(f.get("min")), max = parseMoney(f.get("max"));
+  if (min != null && max != null && min > max) return { error: "El valor mínimo es mayor que el máximo." };
+  await q("update companies set keywords=$2::text[],unspsc=$3::text[],departments=$4::text[],min_value=$5,max_value=$6 where id=$1", [
+    c.company.id, splitList(t(f, "keywords", 2000)), splitList(t(f, "unspsc", 2000)).map(codigoUnspsc).filter((x) => x.length >= 2),
+    f.getAll("depto").map(String).filter((d) => DEPARTAMENTOS.includes(d)), min, max]);
+  revalidatePath("/", "layout");
+  return { ok: "Perfil de búsqueda guardado" };
+}
+export async function guardarIndicadores(_: Res, f: F): Promise<Res> {
+  const c = await ctx(), data: Record<string, string> = { ...c.company.data };
+  for (const i of INDICADORES) {
+    const v = i.key === "capital" ? parseMoney(f.get(i.key)) : parseDecimal(f.get(i.key));
+    if (v == null) delete data[`ind_${i.key}`]; else data[`ind_${i.key}`] = String(v);
+  }
+  await q("update companies set data=$2::jsonb where id=$1", [c.company.id, JSON.stringify(data)]);
+  revalidatePath("/empresa");
+  return { ok: "Indicadores guardados" };
+}
+export async function guardarExperiencia(_: Res, f: F): Promise<Res> {
+  const c = await ctx(), value = parseMoney(f.get("value"));
+  if (!t(f, "client") || !t(f, "object") || !value) return { error: "Completa contratante, objeto y valor." };
+  await q("insert into experiences(company_id,client,contract_no,object,value,start_date,end_date,unspsc) values($1,$2,$3,$4,$5,$6,$7,$8::text[])", [
+    c.company.id, t(f, "client"), t(f, "contract_no", 80), t(f, "object", 1500), value, t(f, "start_date", 10) || null, t(f, "end_date", 10) || null,
+    splitList(t(f, "unspsc")).map(codigoUnspsc).filter(Boolean)]);
+  revalidatePath("/empresa");
+  return { ok: "Contrato agregado" };
+}
+export async function borrarExperiencia(f: F) {
+  const c = await ctx();
+  await q("delete from experiences where id=$1 and company_id=$2", [t(f, "id"), c.company.id]);
+  revalidatePath("/empresa");
+}
+export async function ponerLogo(fileId: string): Promise<Res> {
+  const c = await ctx();
+  const r = await one("update companies set logo_file=$2 where id=$1 and exists(select 1 from files where id=$2 and company_id=$1 and complete and mime in ('image/png','image/jpeg')) returning id", [c.company.id, fileId]);
+  revalidatePath("/", "layout");
+  return r ? { ok: "Logo actualizado" } : { error: "El logo debe ser PNG o JPG." };
+}
+
+// ---------- Alertas ----------
+function datosAlerta(f: F) {
+  const p: Record<string, string | string[]> = {};
+  for (const k of new Set(f.keys())) p[k] = f.getAll(k).map(String);
+  return { filters: filtrosDeParams(p), recipients: splitList(t(f, "recipients", 1000)) };
+}
+export async function guardarAlerta(_: Res, f: F): Promise<Res> {
+  const c = await ctx(), name = t(f, "name", 120), id = t(f, "id"), { filters, recipients } = datosAlerta(f);
+  if (!name) return { error: "Ponle un nombre a la alerta." };
+  if (!filters.q && !filters.unspsc.length && !filters.entidad) return { error: "Escribe palabras clave, códigos UNSPSC o una entidad. Sin eso recibirías miles de procesos." };
+  const malos = recipients.filter((e) => !EMAIL.test(e));
+  if (malos.length) return { error: `Revisa estos correos: ${malos.join(", ")}` };
+  const freq = ["siempre", "diaria", "pausada"].includes(t(f, "frequency")) ? t(f, "frequency") : "siempre";
+  if (id) await q("update searches set name=$3,filters=$4::jsonb,frequency=$5,recipients=$6::text[] where id=$1 and company_id=$2", [id, c.company.id, name, JSON.stringify(filters), freq, recipients]);
+  else await q("insert into searches(company_id,name,filters,frequency,recipients) values($1,$2,$3::jsonb,$4,$5::text[])", [c.company.id, name, JSON.stringify(filters), freq, recipients]);
+  redirect("/alertas");
+}
+export async function borrarAlerta(f: F) {
+  const c = await ctx();
+  await q("delete from searches where id=$1 and company_id=$2", [t(f, "id"), c.company.id]);
+  revalidatePath("/alertas");
+}
+export async function pausarAlerta(f: F) {
+  const c = await ctx();
+  await q("update searches set frequency=case when frequency='pausada' then 'siempre' else 'pausada' end where id=$1 and company_id=$2", [t(f, "id"), c.company.id]);
+  revalidatePath("/alertas");
+}
+export async function correrAlerta(_: Res, f: F): Promise<Res> {
+  const c = await ctx();
+  const s = await one<any>("select * from searches where id=$1 and company_id=$2", [t(f, "id"), c.company.id]);
+  if (!s) return { error: "Esta alerta ya no existe." };
+  try {
+    const n = await correrBusqueda(s, c.company as any);
+    revalidatePath("/", "layout");
+    if (!n) return { ok: "Revisado: no hay procesos nuevos" };
+    if (!(await smtp())) return { ok: `${n} oportunidades nuevas. Configura el correo en Ajustes para recibirlas por email.` };
+    if (!s.recipients.length) s.recipients = [c.user.email];
+    await correoAlerta({ ...s, last_mail_at: null });
+    return { ok: `${n} oportunidades nuevas, enviadas por correo` };
+  } catch (e) { return fallo(e); }
+}
+export async function correrTodas(): Promise<Res> {
+  await adminCtx();
+  try {
+    const r = await correrTodo();
+    revalidatePath("/", "layout");
+    return r.errores.length ? { error: r.errores.join(" ") } : { ok: `Revisión completa: ${r.nuevas} oportunidades nuevas y ${r.cambios} cambios` };
+  } catch (e) { return fallo(e); }
+}
+export async function descartarHit(f: F) {
+  const c = await ctx();
+  await q("update hits set state=case when state='descartada' then 'vista' else 'descartada' end where id=$1 and company_id=$2", [t(f, "id"), c.company.id]);
+  revalidatePath("/oportunidades");
+}
+
+// ---------- Postulaciones ----------
+async function bidDe(c: Ctx, id: string) {
+  const b = uuid(id) ? await one<BidRow & { id: string; stage: string }>("select * from bids where id=$1 and company_id=$2", [id, c.company.id]) : undefined;
+  if (!b) throw new Error("Esta postulación ya no existe.");
+  return b;
+}
+const evento = (bid: string, c: Ctx, text: string) => q("insert into bid_events(bid_id,author,text) values($1,$2,$3)", [bid, c.user.name, text]);
+
+export async function postular(_: Res, f: F): Promise<Res> {
+  const c = await ctx(), pid = t(f, "process_id", 80);
+  let id: string;
+  try {
+    const ya = await one<{ id: string }>("select id from bids where company_id=$1 and process_id=$2", [c.company.id, pid]);
+    if (ya) id = ya.id;
+    else {
+      const p = (await obtener([pid]))[0] ?? (await one<{ data: Proceso }>("select data from hits where company_id=$1 and process_id=$2", [c.company.id, pid]))?.data;
+      if (!p) return { error: "No encontramos este proceso en el SECOP." };
+      id = (await one<{ id: string }>(`insert into bids(company_id,process_id,data,deadline,responsible) values($1,$2,$3::jsonb,$4,$5)
+        on conflict(company_id,process_id) do update set updated_at=now() returning id`, [c.company.id, pid, JSON.stringify(p), p.cierre, c.user.id]))!.id;
+      let i = 0;
+      for (const r of requisitos(p.modalidad)) {
+        // Si ya hay un documento vigente de esa categoría, queda enlazado y listo.
+        const d = r.category && r.category !== "pliegos" ? await one<{ id: string }>(
+          "select id from documents where company_id=$1 and category=$2 and not archived and bid_id is null and (coalesce(expires_at,'')='' or expires_at>=$3) order by created_at desc limit 1", [c.company.id, r.category, today()]) : undefined;
+        await q("insert into bid_items(bid_id,title,hint,category,template_key,position,document_id,done) values($1,$2,$3,$4,$5,$6,$7,$8)", [id, r.title, r.hint, r.category ?? null, r.template ?? null, i++, d?.id ?? null, !!d]);
+      }
+      await evento(id, c, "Creó la postulación");
+      await q("update hits set state='vista' where company_id=$1 and process_id=$2", [c.company.id, pid]);
+    }
+  } catch (e) { return fallo(e); }
+  redirect(`/postulaciones/${id}`);
+}
+export async function moverEtapa(id: string, stage: string): Promise<Res> {
+  const c = await ctx(), e = ETAPAS.find((x) => x.key === stage);
+  if (!e) return { error: "Etapa desconocida." };
+  try {
+    const b = await bidDe(c, id);
+    if (b.stage !== stage) {
+      await q("update bids set stage=$2,updated_at=now() where id=$1", [id, stage]);
+      await evento(id, c, `Movió la postulación a «${e.label}»`);
+    }
+    revalidatePath("/postulaciones", "layout");
+    return { ok: `Ahora está en «${e.label}»` };
+  } catch (x) { return fallo(x); }
+}
+export async function guardarBid(_: Res, f: F): Promise<Res> {
+  const c = await ctx(), id = t(f, "id");
+  try {
+    await bidDe(c, id);
+    const r = t(f, "responsible"), ok = uuid(r) && (await one("select 1 from users where id=$1", [r]));
+    await q("update bids set notes=$2,offer_value=case when $5::boolean then $3::float8 else offer_value end,responsible=$4,updated_at=now() where id=$1", [id, t(f, "notes", 8000), parseMoney(f.get("offer_value")), ok ? r : null, f.has("offer_value")]);
+    revalidatePath(`/postulaciones/${id}`);
+    return { ok: "Guardado" };
+  } catch (e) { return fallo(e); }
+}
+export async function borrarBid(f: F) {
+  const c = await ctx();
+  await q("delete from bids where id=$1 and company_id=$2", [t(f, "id"), c.company.id]);
+  redirect("/postulaciones");
+}
+export async function guardarLineas(id: string, lines: Linea[]): Promise<Res> {
+  const c = await ctx();
+  try {
+    await bidDe(c, id);
+    const nn = (v: unknown) => (Number.isFinite(Number(v)) && Number(v) >= 0 ? Number(v) : 0);
+    const l = lines.slice(0, 500).map((x) => ({ descripcion: String(x.descripcion).trim().slice(0, 600), unidad: String(x.unidad).trim().slice(0, 30), cantidad: nn(x.cantidad), precio: nn(x.precio), iva: Math.min(100, nn(x.iva)) })).filter((x) => x.descripcion);
+    await q("update bids set lines=$2::jsonb,offer_value=$3,updated_at=now() where id=$1", [id, JSON.stringify(l), l.length ? totales(l).total : null]);
+    revalidatePath(`/postulaciones/${id}`);
+    return { ok: "Cotización guardada" };
+  } catch (e) { return fallo(e); }
+}
+export async function guardarReqs(_: Res, f: F): Promise<Res> {
+  const c = await ctx(), id = t(f, "id");
+  try {
+    await bidDe(c, id);
+    const r: Record<string, number> = {};
+    for (const i of INDICADORES) { const v = i.key === "capital" ? parseMoney(f.get(i.key)) : parseDecimal(f.get(i.key)); if (v != null) r[i.key] = v; }
+    const e = parseDecimal(f.get("experiencia")); if (e != null) r.experiencia = e;
+    await q("update bids set reqs=$2::jsonb where id=$1", [id, JSON.stringify(r)]);
+    revalidatePath(`/postulaciones/${id}`);
+    return { ok: "Requisitos comparados" };
+  } catch (e) { return fallo(e); }
+}
+const itemDe = (c: Ctx, id: string) =>
+  one<{ id: string; bid_id: string; title: string; done: boolean }>("select i.* from bid_items i join bids b on b.id=i.bid_id where i.id=$1 and b.company_id=$2", [id, c.company.id]);
+export async function marcarItem(f: F) {
+  const c = await ctx(), i = await itemDe(c, t(f, "id"));
+  if (!i) return;
+  await q("update bid_items set done=not done where id=$1", [i.id]);
+  await evento(i.bid_id, c, `${i.done ? "Reabrió" : "Completó"}: ${i.title}`);
+  revalidatePath(`/postulaciones/${i.bid_id}`);
+}
+export async function agregarItem(_: Res, f: F): Promise<Res> {
+  const c = await ctx(), id = t(f, "bid_id");
+  if (!t(f, "title")) return { error: "Escribe el requisito." };
+  try {
+    await bidDe(c, id);
+    await q("insert into bid_items(bid_id,title,due,position) values($1,$2,$3,(select coalesce(max(position),0)+1 from bid_items where bid_id=$1))", [id, t(f, "title", 200), t(f, "due", 10) || null]);
+    revalidatePath(`/postulaciones/${id}`);
+    return { ok: "Requisito agregado" };
+  } catch (e) { return fallo(e); }
+}
+export async function quitarItem(f: F) {
+  const c = await ctx(), i = await itemDe(c, t(f, "id"));
+  if (!i) return;
+  await q("delete from bid_items where id=$1", [i.id]);
+  revalidatePath(`/postulaciones/${i.bid_id}`);
+}
+export async function enlazarDoc(f: F) {
+  const c = await ctx(), i = await itemDe(c, t(f, "id")), d = t(f, "document_id");
+  if (!i) return;
+  const ok = uuid(d) && (await one("select 1 from documents where id=$1 and company_id=$2", [d, c.company.id]));
+  await q("update bid_items set document_id=$2,done=$3 where id=$1", [i.id, ok ? d : null, !!ok]);
+  revalidatePath(`/postulaciones/${i.bid_id}`);
+}
+
+// ---------- Documentos ----------
+export interface NuevoDoc { fileId: string; name: string; category: string; issued?: string; expires?: string; bidId?: string; itemId?: string }
+export async function registrarDoc(d: NuevoDoc): Promise<Res> {
+  const c = await ctx();
+  try {
+    if (!(await one("select 1 from files where id=$1 and company_id=$2 and complete", [d.fileId, c.company.id]))) return { error: "El archivo no terminó de subir. Intenta de nuevo." };
+    const item = d.itemId ? await itemDe(c, d.itemId) : undefined;
+    const bid = d.bidId ? (await bidDe(c, d.bidId)).id : null;
+    const r = (await one<{ id: string }>("insert into documents(company_id,bid_id,file_id,name,category,issued_at,expires_at) values($1,$2,$3,$4,$5,$6,$7) returning id", [
+      c.company.id, bid, d.fileId, d.name.trim().slice(0, 200) || "Documento", d.category || "otros", d.issued || null, d.expires || null]))!;
+    if (item) {
+      await q("update bid_items set document_id=$2,done=true where id=$1", [item.id, r.id]);
+      await evento(item.bid_id, c, `Adjuntó «${d.name}» en ${item.title}`);
+    }
+    revalidatePath("/", "layout");
+    return { ok: "Documento guardado" };
+  } catch (e) { return fallo(e); }
+}
+export async function editarDoc(_: Res, f: F): Promise<Res> {
+  const c = await ctx();
+  if (!t(f, "name")) return { error: "Escribe un nombre." };
+  await q("update documents set name=$3,category=$4,issued_at=$5,expires_at=$6 where id=$1 and company_id=$2", [t(f, "id"), c.company.id, t(f, "name", 200), t(f, "category", 40), t(f, "issued", 10) || null, t(f, "expires", 10) || null]);
+  revalidatePath("/documentos");
+  return { ok: "Documento actualizado" };
+}
+export async function archivarDoc(f: F) {
+  const c = await ctx();
+  await q("update documents set archived=not archived where id=$1 and company_id=$2", [t(f, "id"), c.company.id]);
+  revalidatePath("/documentos");
+}
+export async function borrarDoc(f: F) {
+  const c = await ctx();
+  await q("delete from files where company_id=$2 and id=(select file_id from documents where id=$1 and company_id=$2)", [t(f, "id"), c.company.id]);
+  revalidatePath("/documentos");
+}
+
+// ---------- Generador ----------
+export async function generar(_: Res, f: F): Promise<Res> {
+  const c = await ctx(), key = t(f, "template"), bidId = t(f, "bid_id"), itemId = t(f, "item_id");
+  let id: string;
+  try {
+    const propia = uuid(key) ? await one<{ name: string; body: string }>("select name,body from templates where id=$1 and company_id=$2", [key, c.company.id]) : undefined;
+    const p = propia ?? PLANTILLAS.find((x) => x.key === key);
+    if (!p) return { error: "Elige una plantilla." };
+    const bid = bidId ? await bidDe(c, bidId) : null;
+    const exps = await q<Exp>("select * from experiences where company_id=$1 order by end_date desc nulls first", [c.company.id]);
+    const body = rellenar(p.body, valores(c.company, exps, bid, (await getSetting<number>("smmlv")) ?? undefined));
+    id = (await one<{ id: string }>("insert into generated(company_id,bid_id,template_key,title,body) values($1,$2,$3,$4,$5) returning id", [c.company.id, bid?.id ?? null, key, p.name, body]))!.id;
+    const item = itemId ? await itemDe(c, itemId) : undefined;
+    if (item) await q("update bid_items set generated_id=$2 where id=$1", [item.id, id]);
+    if (bid) await evento(bid.id, c, `Generó «${p.name}»`);
+  } catch (e) { return fallo(e); }
+  redirect(`/generador/${id}`);
+}
+export async function guardarGenerado(id: string, title: string, body: string): Promise<Res> {
+  const c = await ctx();
+  const r = await one("update generated set title=$3,body=$4,updated_at=now() where id=$1 and company_id=$2 returning id", [id, c.company.id, title.trim().slice(0, 200) || "Documento", body.slice(0, 200000)]);
+  if (!r) return { error: "Este documento ya no existe." };
+  revalidatePath("/generador", "layout");
+  return { ok: "Guardado" };
+}
+export async function borrarGenerado(f: F) {
+  const c = await ctx();
+  await q("delete from generated where id=$1 and company_id=$2", [t(f, "id"), c.company.id]);
+  redirect("/generador");
+}
+export async function guardarPlantilla(_: Res, f: F): Promise<Res> {
+  const c = await ctx(), id = t(f, "id"), name = t(f, "name", 150), body = t(f, "body", 100000);
+  if (!name || !body) return { error: "La plantilla necesita nombre y contenido." };
+  if (id) await q("update templates set name=$3,description=$4,body=$5 where id=$1 and company_id=$2", [id, c.company.id, name, t(f, "description"), body]);
+  else await q("insert into templates(company_id,name,description,body) values($1,$2,$3,$4)", [c.company.id, name, t(f, "description"), body]);
+  redirect("/generador");
+}
+export async function borrarPlantilla(f: F) {
+  const c = await ctx();
+  await q("delete from templates where id=$1 and company_id=$2", [t(f, "id"), c.company.id]);
+  redirect("/generador");
+}
+
+// ---------- Ajustes ----------
+export async function guardarSmtp(_: Res, f: F): Promise<Res> {
+  const c = await adminCtx();
+  let guardado = false;
+  try {
+    const prev = await getSetting<Smtp>("smtp");
+    const host = t(f, "host"), port = Number(t(f, "port")) || 465, user = t(f, "user"), pass = String(f.get("pass") ?? "");
+    if (!host) return { error: "Escribe el servidor de correo." };
+    if (!pass && prev && prev.host !== host) return { error: "Cambiaste el servidor: escribe de nuevo la contraseña." };
+    // Google muestra la clave de aplicación con espacios, pero no los acepta.
+    const limpia = host.includes("gmail") ? pass.replace(/\s/g, "") : pass;
+    await setSetting("smtp", { host, port, user, from: t(f, "from") || user, pass: limpia ? encrypt(limpia) : (prev?.pass ?? "") });
+    guardado = true;
+    await sendMail([c.user.email], "Tu correo de alertas funciona", layout("Tu correo de alertas funciona", "Desde ahora recibirás aquí las oportunidades nuevas, los cierres próximos y los documentos por vencer.", ""));
+    revalidatePath("/ajustes");
+    return { ok: `Guardado. Enviamos un correo de prueba a ${c.user.email}` };
+  } catch (e) {
+    const m = e instanceof Error ? e.message : "";
+    if (!guardado) return fallo(e);
+    return { error: /auth|535|credential/i.test(m) ? "El servidor rechazó el usuario o la contraseña. En Gmail debes usar una contraseña de aplicación." : `Guardado, pero el correo de prueba no salió: ${m}` };
+  }
+}
+export async function guardarSmmlv(_: Res, f: F): Promise<Res> {
+  await adminCtx();
+  const v = parseMoney(f.get("smmlv"));
+  if (!v) return { error: "Escribe el valor del salario mínimo." };
+  await setSetting("smmlv", v);
+  return { ok: "Salario mínimo actualizado" };
+}
+export async function crearUsuario(_: Res, f: F): Promise<Res> {
+  await adminCtx();
+  const email = t(f, "email").toLowerCase(), pass = String(f.get("password") ?? "");
+  if (!t(f, "name") || !EMAIL.test(email)) return { error: "Escribe el nombre y un correo válido." };
+  if (pass.length < 10) return { error: "La contraseña debe tener al menos 10 caracteres." };
+  const role = t(f, "role") === "admin" ? "admin" : "miembro", emp = f.getAll("company").map(String).filter(uuid);
+  if (role === "miembro" && !emp.length) return { error: "Elige al menos una empresa para esta persona." };
+  const u = await one<{ id: string }>("insert into users(name,email,password_hash,role) values($1,$2,$3,$4) on conflict(email) do nothing returning id", [t(f, "name"), email, await hashPassword(pass), role]);
+  if (!u) return { error: "Ya existe una cuenta con ese correo." };
+  for (const e of emp) await q("insert into company_members(company_id,user_id) values($1,$2) on conflict do nothing", [e, u.id]);
+  revalidatePath("/ajustes");
+  return { ok: "Usuario creado" };
+}
+export async function activarUsuario(f: F) {
+  const c = await adminCtx(), id = t(f, "id");
+  if (id === c.user.id) return;
+  await q("update users set active=not active where id=$1", [id]);
+  await q("delete from sessions where user_id=$1", [id]);
+  revalidatePath("/ajustes");
+}
+export async function cambiarClave(_: Res, f: F): Promise<Res> {
+  const c = await ctx(), id = t(f, "id") || c.user.id, nueva = String(f.get("password") ?? "");
+  if (nueva.length < 10) return { error: "La contraseña debe tener al menos 10 caracteres." };
+  if (id !== c.user.id) { if (c.user.role !== "admin") return { error: "Solo un administrador puede hacer esto." }; }
+  else {
+    const u = await one<{ password_hash: string }>("select password_hash from users where id=$1", [id]);
+    if (!(await checkPassword(String(f.get("actual") ?? ""), u!.password_hash))) return { error: "La contraseña actual no coincide." };
+  }
+  await q("update users set password_hash=$2 where id=$1", [id, await hashPassword(nueva)]);
+  await q("delete from sessions where user_id=$1 and token_hash<>$2", [id, (await session())!.token_hash]);
+  return { ok: "Contraseña cambiada" };
+}

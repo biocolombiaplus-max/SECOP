@@ -1,0 +1,27 @@
+import { Archive, Pencil, Plus, Trash2 } from "lucide-react";
+import Link from "next/link";
+import { Confirm, Dialog, Form, Submit, Subir } from "@/components/client";
+import { Empty, Top } from "@/components/ui";
+import { archivarDoc, borrarDoc, editarDoc } from "@/lib/actions";
+import { ctx } from "@/lib/auth";
+import { q } from "@/lib/db";
+import { CATEGORIAS, categoria } from "@/lib/docs/templates";
+import { date, daysUntil, fileSize, norm } from "@/lib/format";
+export const metadata = { title: "Documentos" };
+const CLAVE = ["camara", "rut", "rup", "cedula", "financieros", "fiscales", "disciplinarios", "judiciales", "bancaria", "experiencia"];
+export default async function P({ searchParams }: { searchParams: Promise<{ b?: string; cat?: string; archivados?: string }> }) {
+  const { company } = await ctx(), sp = await searchParams, arch = sp.archivados === "1";
+  const all = await q<any>("select d.*,f.size,f.name fname,b.data->>'ref' ref from documents d join files f on f.id=d.file_id left join bids b on b.id=d.bid_id where d.company_id=$1 order by d.created_at desc", [company.id]);
+  const act = all.filter((d) => !d.archived), vig = (d: any) => !d.expires_at || daysUntil(d.expires_at)! >= 0;
+  const ds = all.filter((d) => d.archived === arch && (!sp.cat || d.category === sp.cat) && (!sp.b || norm(`${d.name} ${d.fname} ${d.ref ?? ""}`).includes(norm(sp.b))));
+  const faltan = CLAVE.filter((k) => !act.some((d) => d.category === k && vig(d)));
+  const subir = <Dialog label={<><Plus size={17} />Subir documentos</>} title="Subir documentos" className="btn pri"><Subir categorias={CATEGORIAS} category={sp.cat} /></Dialog>;
+  return <><Top title="Documentos" actions={subir}>Tu archivo único. Lo que esté vigente se enlaza solo a cada nueva postulación.</Top><div className="stack">
+    {faltan.length > 0 && <section className="panel"><h2>Te faltan documentos vigentes</h2><p>Son los que casi todas las entidades piden.</p><div className="checks">{faltan.map((k) => <Dialog key={k} label={<><Plus size={14} />{categoria(k)}</>} title={categoria(k)} className="btn sm"><Subir categorias={CATEGORIAS} category={k} /></Dialog>)}</div></section>}
+    {all.length ? <section className="panel flush"><form className="between"><div className="row" style={{ flex: 1 }}><input className="in" style={{ flex: "1 1 200px", width: "auto" }} name="b" defaultValue={sp.b} placeholder="Buscar por nombre o proceso" aria-label="Buscar documentos" /><select className="in" style={{ width: "auto", flex: "0 1 260px" }} name="cat" defaultValue={sp.cat ?? ""} aria-label="Categoría"><option value="">Todas las categorías</option>{CATEGORIAS.map((c) => <option key={c.key} value={c.key}>{c.label}</option>)}</select>{arch && <input type="hidden" name="archivados" value="1" />}<button className="btn">Filtrar</button></div><Link className="small" href={arch ? "/documentos" : "/documentos?archivados=1"}>{arch ? "Ver activos" : "Ver archivados"}</Link></form>
+      {ds.length ? <div className="tw"><table className="t"><thead><tr><th>Documento</th><th>Categoría</th><th>Vigencia</th><th><span className="sr">Acciones</span></th></tr></thead><tbody>{ds.map((d) => { const n = d.expires_at ? daysUntil(d.expires_at)! : null; return <tr key={d.id}><td style={{ minWidth: 200 }}><a className="strong" href={`/api/files/${d.file_id}`} target="_blank">{d.name}</a><br /><span className="small mute">{fileSize(d.size)} · subido el {date(d.created_at)}{d.ref && ` · ${d.ref}`}</span></td><td>{categoria(d.category)}</td><td style={{ whiteSpace: "nowrap" }}>{n == null ? <span className="mute">Sin vencimiento</span> : <><span className={`tag ${n < 0 ? "hot" : n <= 30 ? "warm" : "calm"}`}>{n < 0 ? "Vencido" : n === 0 ? "Vence hoy" : `${n} ${n === 1 ? "día" : "días"}`}</span><br /><span className="small mute">{date(d.expires_at)}</span></>}</td>
+        <td className="r"><Dialog label={<Pencil size={15} aria-label={`Editar ${d.name}`} />} title="Editar documento" className="btn sm quiet"><Form action={editarDoc} submit="Guardar" className="grid-f"><input type="hidden" name="id" value={d.id} /><label className="field full"><span>Nombre</span><input name="name" defaultValue={d.name} required /></label><label className="field full"><span>Categoría</span><select name="category" defaultValue={d.category}>{CATEGORIAS.map((c) => <option key={c.key} value={c.key}>{c.label}</option>)}</select></label><label className="field"><span>Expedición</span><input type="date" name="issued" defaultValue={d.issued_at ?? ""} /></label><label className="field"><span>Vence</span><input type="date" name="expires" defaultValue={d.expires_at ?? ""} /></label></Form></Dialog>
+          <form action={archivarDoc} style={{ display: "inline" }}><input type="hidden" name="id" value={d.id} /><Submit className="btn sm quiet" title={d.archived ? "Recuperar" : "Archivar"} aria-label={`${d.archived ? "Recuperar" : "Archivar"} ${d.name}`}><Archive size={15} /></Submit></form>
+          <Confirm action={borrarDoc} id={d.id} ask={`¿Borrar «${d.name}» para siempre?`} label={`Borrar ${d.name}`}><Trash2 size={15} /></Confirm></td></tr>; })}</tbody></table></div> : <div className="empty"><h2>Nada por aquí</h2><p>Ningún documento coincide con este filtro.</p></div>}</section>
+      : <Empty title="Tu archivo está vacío">Sube RUT, cámara de comercio, RUP, estados financieros y certificados. Con la fecha de vencimiento, te avisamos antes de que caduquen.</Empty>}</div></>;
+}
