@@ -8,6 +8,7 @@ const esId = (s: string) => /^[0-9a-f-]{36}$/i.test(s);
 export async function PUT(req: Request, { params }: P) {
   const c = await maybeCtx(), { id } = await params;
   if (!c) return Response.json({ error: "Tu sesión terminó. Ingresa de nuevo." }, { status: 401 });
+  if (c.company.demo) return Response.json({ error: "En el demo no se suben archivos." }, { status: 403 });
   const f = esId(id) ? await one<{ size: number }>("select size from files where id=$1 and company_id=$2 and not complete", [id, c.company.id]) : undefined;
   if (!f) return Response.json({ error: "No encontramos esta subida." }, { status: 404 });
   const i = Number(new URL(req.url).searchParams.get("i")), n = Math.ceil(f.size / CHUNK);

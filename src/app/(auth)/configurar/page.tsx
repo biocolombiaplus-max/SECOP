@@ -5,7 +5,7 @@ import { one } from "@/lib/db";
 export const metadata = { title: "Configurar" };
 export const dynamic = "force-dynamic";
 export default async function P() {
-  if (await one("select 1 from users limit 1")) redirect("/ingresar");
+  if (await one("select 1 from users where not demo limit 1")) redirect("/ingresar");
   return <div className="box-f"><div><h2 style={{ fontSize: 26 }}>Crea tu cuenta de administrador</h2><p className="mute" style={{ marginTop: 6 }}>Solo se hace una vez. Después podrás agregar más empresas y personas.</p></div>
     <Form action={configurar} submit="Crear cuenta" btn="btn pri wide">
       <label className="field"><span>Tu nombre</span><input name="nombre" autoComplete="name" required /></label>

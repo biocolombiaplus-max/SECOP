@@ -11,6 +11,8 @@ export interface Proceso {
   nombre: string; descripcion: string; fase: string; estado: string; abierto: boolean; modalidad: string; justificacion: string;
   tipo: string; precio: number | null; duracion: string; publicado: string | null; actualizado: string | null; cierre: string | null;
   unspsc: string; adjudicado: boolean; proveedor: string; valorAdjudicado: number | null; respuestas: number; visitas: number; url: string;
+  /** Vacío en SECOP II; en lo demás, de dónde salió: «SECOP I» o el nombre de la página oficial. */
+  fuente?: string;
 }
 
 export interface Filtros {
@@ -56,7 +58,7 @@ export const lit = (s: string) => `'${s.replace(/'/g, "''")}'`;
 export function patron(term: string) {
   return term.replace(/[%_\\]/g, " ").trim().split(/\s+/).map((w) => (/[^\x00-\x7f]/.test(w) ? w : conTildes(w)).toUpperCase().replace(/[^\x00-\x7f]/g, "_")).join(" ");
 }
-const contiene = (cols: string[], term: string) => `(${cols.map((c) => `upper(${c}) like ${lit(`%${patron(term)}%`)}`).join(" or ")})`;
+export const contiene = (cols: string[], term: string) => `(${cols.map((c) => `upper(${c}) like ${lit(`%${patron(term)}%`)}`).join(" or ")})`;
 
 export const terminos = (s: string) => s.split(/[,;\n]/).map((x) => x.trim()).filter(Boolean).slice(0, 25);
 export const codigoUnspsc = (s: string) => s.replace(/^v1\./i, "").replace(/\D/g, "").slice(0, 8);
@@ -64,7 +66,7 @@ export const codigoUnspsc = (s: string) => s.replace(/^v1\./i, "").replace(/\D/g
 export const prefijoUnspsc = (s: string) => codigoUnspsc(s).replace(/(00)+$/, "");
 
 /** Hora colombiana sin zona, que es como SECOP publica sus fechas. */
-const hora = (d: Date) => new Date(+d - 5 * 36e5).toISOString().slice(0, 19);
+export const hora = (d: Date) => new Date(+d - 5 * 36e5).toISOString().slice(0, 19);
 
 const NO_VIGENTES = ["Borrador", "Cancelado", "En aprobación", "Aprobado", "Seleccionado"];
 export const DIAS_HISTORICO = 180;
@@ -97,13 +99,16 @@ export function construirWhere(f: Filtros, now = new Date()): string {
 }
 
 export class SecopError extends Error {}
-async function soda(ds: string, params: Record<string, string>, fresh = false): Promise<any[]> {
+export async function soda(ds: string, params: Record<string, string>, fresh = false): Promise<any[]> {
   const base = process.env.SODA_BASE || "https://www.datos.gov.co/resource";
   const url = `${base}/${ds}.json?${new URLSearchParams(params)}`;
   const headers: Record<string, string> = { accept: "application/json" };
   if (process.env.SOCRATA_APP_TOKEN) headers["X-App-Token"] = process.env.SOCRATA_APP_TOKEN;
   let last = "";
-  for (let i = 0; i < 2; i++) {
+  const ini = Date.now();
+  for (let i = 0; i < 3; i++) {
+    // El portal suele fallar por instantes: se espera un poco, sin pasar del tiempo que alguien aguanta mirando.
+    if (i) { if (Date.now() - ini > 14000) break; await new Promise((k) => setTimeout(k, i * 900)); }
     try {
       const r = await fetch(url, {
         headers, signal: AbortSignal.timeout(25000),
@@ -121,13 +126,13 @@ async function soda(ds: string, params: Record<string, string>, fresh = false): 
   throw new SecopError(`El portal de datos del SECOP no respondió (${last}). Intenta de nuevo en unos minutos.`);
 }
 
-const n = (v: any) => (v == null || v === "" || isNaN(Number(v)) ? null : Number(v));
-const s = (v: any) => {
+export const n = (v: any) => (v == null || v === "" || isNaN(Number(v)) ? null : Number(v));
+export const s = (v: any) => {
   const t = v == null ? "" : String(v).trim();
   return /^(no definido|no especificado|no adjudicado|n\/a|nd)$/i.test(t) ? "" : t;
 };
-const f = (v: any) => (v ? `${String(v).slice(0, 19)}-05:00` : null);
-const link = (v: any) => {
+export const f = (v: any) => (v ? `${String(v).slice(0, 19)}-05:00` : null);
+export const link = (v: any) => {
   const u = typeof v === "string" ? v : v?.url;
   return typeof u === "string" && /^https?:\/\//i.test(u) ? u : "";
 };

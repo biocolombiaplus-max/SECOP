@@ -14,7 +14,7 @@ const Alta = ({ l }: { l?: Lead }) => { const mes = new Date(Date.now() + 30 * 8
 export default async function P() {
   await adminCtx();
   const [leads, cs, v, pagos, ep] = await Promise.all([q<Lead>("select * from leads order by (state='nuevo') desc, created_at desc limit 200"),
-    q<any>("select c.id,c.name,c.plan,c.paid_until,(select string_agg(u.email,', ') from company_members m join users u on u.id=m.user_id where m.company_id=c.id) correos from companies c order by c.plan is null,c.paid_until,c.name"), getSetting<Ventas>("ventas"),
+    q<any>("select c.id,c.name,c.plan,c.paid_until,(select string_agg(u.email,', ') from company_members m join users u on u.id=m.user_id where m.company_id=c.id) correos from companies c where not c.demo order by c.plan is null,c.paid_until,c.name"), getSetting<Ventas>("ventas"),
     q<Pago>("select * from payments where state in ('reportado','pendiente','aprobado') order by (state='reportado') desc, coalesce(paid_at,created_at) desc limit 100"), getSetting<{ custId: string; pub: string; test: boolean }>("epayco")]);
   const activos = cs.filter((c) => c.plan && !vencido(c));
   return <><Top title="Clientes" actions={<Dialog label={<><UserPlus size={17} />Activar cliente</>} title="Activar cliente" className="btn pri"><Alta /></Dialog>}>{activos.length} {activos.length === 1 ? "plan activo" : "planes activos"} por {money(activos.reduce((a, c) => a + planDe(c)!.precio, 0))} al mes.</Top><div className="stack">

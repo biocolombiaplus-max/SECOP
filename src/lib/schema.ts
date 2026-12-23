@@ -80,4 +80,16 @@ create index if not exists hits_company on hits(company_id,state,found_at desc);
 create index if not exists bids_company on bids(company_id,stage);
 create index if not exists documents_company on documents(company_id,category);
 create index if not exists bid_items_bid on bid_items(bid_id,position);
+alter table companies add column if not exists demo boolean not null default false;
+alter table users add column if not exists demo boolean not null default false;
+create table if not exists sources(
+  id uuid primary key default gen_random_uuid(), name text not null, url text not null unique, depto text not null default '',
+  active boolean not null default true, items int not null default 0, last_ok timestamptz, last_try timestamptz, last_error text,
+  created_at timestamptz not null default now());
+create table if not exists notices(
+  id text primary key, source_id uuid not null references sources(id) on delete cascade, data jsonb not null, texto text not null,
+  abierto boolean not null, first_seen timestamptz not null default now(), last_seen timestamptz not null default now());
+create table if not exists cache(key text primary key, value jsonb not null, at timestamptz not null default now());
+create index if not exists notices_vivos on notices(abierto,first_seen desc);
+create index if not exists companies_demo on companies(created_at) where demo;
 `;

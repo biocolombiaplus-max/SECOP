@@ -15,7 +15,7 @@ const resumen = (f: Filtros) => [f.q, f.unspsc.length && `UNSPSC ${f.unspsc.join
 export default async function P() {
   const { company, user } = await ctx(), mail = await smtp();
   const ss = await q<any>("select s.*,(select count(*)::int from hits h where h.search_id=s.id) total from searches s where company_id=$1 order by created_at", [company.id]);
-  return <><Top title="Alertas" actions={<Link className="btn pri" href="/alertas/editar"><Plus size={17} />Nueva alerta</Link>}>Vigilan el SECOP II por ti y te escriben cuando aparece un proceso con tus condiciones.</Top>
+  return <><Top title="Alertas" actions={<Link className="btn pri" href="/alertas/editar"><Plus size={17} />Nueva alerta</Link>}>Vigilan el SECOP II, el SECOP I y las páginas oficiales por ti y te escriben cuando aparece un proceso con tus condiciones.</Top>
     <div className="stack">
       {!mail && <p className="msg warn">El correo aún no está conectado. Las oportunidades se guardan aquí, pero no llegarán a tu bandeja. {user.role === "admin" ? <Link href="/ajustes">Conectar correo</Link> : "Pídele a un administrador que lo configure."}</p>}
       {ss.map((s) => <section className="panel" key={s.id}><div className="between" style={{ alignItems: "flex-start", flexWrap: "wrap" }}><div style={{ flex: "1 1 340px" }}><div className="row"><h2>{s.name}</h2>{s.frequency === "pausada" && <span className="tag">Pausada</span>}</div><p className="mute" style={{ margin: "6px 0 10px" }}>{resumen(s.filters)}</p>

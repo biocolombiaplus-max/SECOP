@@ -3,7 +3,7 @@ import { revalidatePath } from "next/cache";
 import { headers } from "next/headers";
 import { redirect } from "next/navigation";
 import { after } from "next/server";
-import { adminCtx, ctx, endSession, maybeCtx, session, startSession, type Ctx } from "./auth";
+import { adminCtx, ctx as ctxDemo, endDemo, endSession, maybeCtx, session, startDemo, startSession, type Ctx } from "./auth";
 import { correrBusqueda, correoAlerta, correrTodo } from "./alerts";
 import { checkPassword, decrypt, encrypt, hashPassword, newToken, safeEqual, sha256 } from "./crypto";
 import { getSetting, one, q, setSetting } from "./db";
@@ -12,7 +12,10 @@ import { CAMPOS, rellenar, totales, valores, type BidRow, type Exp, type Linea }
 import { parseDecimal, parseMoney, splitList, today } from "./format";
 import { INDICADORES } from "./match";
 import { appUrl, layout, sendMail, smtp, type Smtp } from "./mail";
-import { DEPARTAMENTOS, codigoUnspsc, filtrosDeParams, obtener, type Proceso } from "./secop";
+import { crearDemo } from "./demo";
+import { direccion, leerFuente, traer, type Fuente } from "./fuentes";
+import { urlSegura } from "./lector";
+import { DEPARTAMENTOS, codigoUnspsc, filtrosDeParams, type Proceso } from "./secop";
 import { ETAPAS } from "./etapas";
 import { aprobar, avisar, crearPago, datosLlave, pago, pagoRenovacion, sesionEpayco, tokenEpayco } from "./pagos";
 import { PLANES, limite, planDe, type Ventas } from "./planes";
@@ -24,9 +27,16 @@ const EMAIL = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 const uuid = (s: string) => /^[0-9a-f-]{36}$/i.test(s);
 const fallo = (e: unknown): Res => ({ error: e instanceof Error ? e.message : "Algo falló. Intenta de nuevo." });
 
+/** Por defecto ninguna acción funciona en el demo. Las que sí, llaman a ctxDemo a propósito. */
+async function ctx() {
+  const c = await ctxDemo();
+  if (c.company.demo) redirect("/activar");
+  return c;
+}
+
 // ---------- Acceso ----------
 export async function configurar(_: Res, f: F): Promise<Res> {
-  if (await one("select 1 from users limit 1")) return { error: "La plataforma ya está configurada. Ingresa con tu cuenta." };
+  if (await one("select 1 from users where not demo limit 1")) return { error: "La plataforma ya está configurada. Ingresa con tu cuenta." };
   const clave = process.env.SETUP_KEY;
   if (clave && !safeEqual(clave, t(f, "clave"))) return { error: "La clave de instalación no coincide." };
   const email = t(f, "email").toLowerCase(), pass = String(f.get("password") ?? "");
@@ -34,7 +44,7 @@ export async function configurar(_: Res, f: F): Promise<Res> {
   if (!EMAIL.test(email)) return { error: "Revisa el correo: no parece válido." };
   if (pass.length < 10) return { error: "La contraseña debe tener al menos 10 caracteres." };
   // Una sola sentencia: si dos personas llegan a la vez, solo una crea la cuenta inicial.
-  const u = await one<{ id: string }>("insert into users(name,email,password_hash,role) select $1,$2,$3,'admin' where not exists(select 1 from users) returning id", [t(f, "nombre"), email, await hashPassword(pass)]);
+  const u = await one<{ id: string }>("insert into users(name,email,password_hash,role) select $1,$2,$3,'admin' where not exists(select 1 from users where not demo) returning id", [t(f, "nombre"), email, await hashPassword(pass)]);
   if (!u) return { error: "La plataforma ya está configurada." };
   await q("insert into companies(name,nit,data) values($1,$2,$3::jsonb)", [t(f, "empresa"), t(f, "nit", 30), JSON.stringify({ rep_cargo: "Representante legal" })]);
   await startSession(u.id);
@@ -106,7 +116,19 @@ export async function recuperarAdmin(_: Res, f: F): Promise<Res> {
   await q("delete from login_attempts where key like $1", [`${u.email}|%`]);
   return { ok: `Listo. Entra al panel con el correo ${u.email} y tu contraseña nueva.` };
 }
-export async function salir() { await endSession(); redirect("/ingresar"); }
+export async function salir() {
+  if ((await maybeCtx())?.company.demo) { await endDemo(); redirect("/"); }
+  await endSession(); redirect("/ingresar");
+}
+/** Abre una empresa de ejemplo solo para este visitante. */
+export async function entrarDemo(_: Res): Promise<Res> {
+  if (!(await maybeCtx())?.company.demo) {
+    if (await excede(`demo|${await ipDe()}`, 8)) return { error: "Ya abriste varios demos. Espera 15 minutos." };
+    try { const d = await crearDemo(); await startDemo(d.user, d.company); }
+    catch (e) { console.error("[demo]", e instanceof Error ? e.message : e); return { error: "El portal del SECOP está lento en este momento. Intenta de nuevo en un minuto." }; }
+  }
+  redirect("/inicio");
+}
 export async function cambiarEmpresa(f: F) {
   const c = await ctx(), id = t(f, "id");
   if (c.companies.some((x) => x.id === id)) await q("update sessions set company_id=$1 where token_hash=$2", [id, (await session())!.token_hash]);
@@ -124,7 +146,7 @@ export async function crearEmpresa(_: Res, f: F): Promise<Res> {
   redirect("/empresa");
 }
 export async function guardarEmpresa(_: Res, f: F): Promise<Res> {
-  const c = await ctx();
+  const c = await ctxDemo();
   const data = { ...c.company.data };
   for (const x of CAMPOS) if (f.has(x.key)) data[x.key] = t(f, x.key, 1500);
   const malos = splitList(data.correos_alertas).filter((e) => !EMAIL.test(e));
@@ -136,7 +158,7 @@ export async function guardarEmpresa(_: Res, f: F): Promise<Res> {
   return { ok: "Datos guardados" };
 }
 export async function guardarPerfil(_: Res, f: F): Promise<Res> {
-  const c = await ctx();
+  const c = await ctxDemo();
   const min = parseMoney(f.get("min")), max = parseMoney(f.get("max"));
   if (min != null && max != null && min > max) return { error: "El valor mínimo es mayor que el máximo." };
   await q("update companies set keywords=$2::text[],unspsc=$3::text[],departments=$4::text[],min_value=$5,max_value=$6 where id=$1", [
@@ -146,7 +168,7 @@ export async function guardarPerfil(_: Res, f: F): Promise<Res> {
   return { ok: "Perfil de búsqueda guardado" };
 }
 export async function guardarIndicadores(_: Res, f: F): Promise<Res> {
-  const c = await ctx(), data: Record<string, string> = { ...c.company.data };
+  const c = await ctxDemo(), data: Record<string, string> = { ...c.company.data };
   for (const i of INDICADORES) {
     const v = i.key === "capital" ? parseMoney(f.get(i.key)) : parseDecimal(f.get(i.key));
     if (v == null) delete data[`ind_${i.key}`]; else data[`ind_${i.key}`] = String(v);
@@ -203,7 +225,7 @@ export async function borrarAlerta(f: F) {
   revalidatePath("/alertas");
 }
 export async function pausarAlerta(f: F) {
-  const c = await ctx();
+  const c = await ctxDemo();
   await q("update searches set frequency=case when frequency='pausada' then 'siempre' else 'pausada' end where id=$1 and company_id=$2", [t(f, "id"), c.company.id]);
   revalidatePath("/alertas");
 }
@@ -230,10 +252,13 @@ export async function correrTodas(): Promise<Res> {
   } catch (e) { return fallo(e); }
 }
 export async function descartarHit(f: F) {
-  const c = await ctx();
+  const c = await ctxDemo();
   await q("update hits set state=case when state='descartada' then 'vista' else 'descartada' end where id=$1 and company_id=$2", [t(f, "id"), c.company.id]);
   revalidatePath("/oportunidades");
 }
+
+const LLENO = "Ya usaste todo el espacio del demo. En tu cuenta no tienes este límite.";
+const llenoDemo = async (tabla: "bids" | "generated", c: Ctx) => (await one<{ n: number }>(`select count(*)::int n from ${tabla} where company_id=$1`, [c.company.id]))!.n >= 20;
 
 // ---------- Postulaciones ----------
 async function bidDe(c: Ctx, id: string) {
@@ -244,14 +269,15 @@ async function bidDe(c: Ctx, id: string) {
 const evento = (bid: string, c: Ctx, text: string) => q("insert into bid_events(bid_id,author,text) values($1,$2,$3)", [bid, c.user.name, text]);
 
 export async function postular(_: Res, f: F): Promise<Res> {
-  const c = await ctx(), pid = t(f, "process_id", 80);
+  const c = await ctxDemo(), pid = t(f, "process_id", 80);
   let id: string;
   try {
     const ya = await one<{ id: string }>("select id from bids where company_id=$1 and process_id=$2", [c.company.id, pid]);
     if (ya) id = ya.id;
     else {
-      const p = (await obtener([pid]))[0] ?? (await one<{ data: Proceso }>("select data from hits where company_id=$1 and process_id=$2", [c.company.id, pid]))?.data;
-      if (!p) return { error: "No encontramos este proceso en el SECOP." };
+      const p = (await traer([pid]))[0] ?? (await one<{ data: Proceso }>("select data from hits where company_id=$1 and process_id=$2", [c.company.id, pid]))?.data;
+      if (!p) return { error: "No encontramos este proceso en su portal." };
+      if (c.company.demo && await llenoDemo("bids", c)) return { error: LLENO };
       const max = limite(c.company, "postulaciones"), hay = (await one<{ c: number }>("select count(*)::int c from bids where company_id=$1 and stage in ('analisis','preparando','presentada','evaluacion')", [c.company.id]))!.c;
       if (hay >= max) return { error: `Tu plan ${planDe(c.company)!.nombre} incluye ${max} postulaciones activas a la vez. Cierra una o cambia de plan.` };
       id = (await one<{ id: string }>(`insert into bids(company_id,process_id,data,deadline,responsible) values($1,$2,$3::jsonb,$4,$5)
@@ -270,7 +296,7 @@ export async function postular(_: Res, f: F): Promise<Res> {
   redirect(`/postulaciones/${id}`);
 }
 export async function moverEtapa(id: string, stage: string): Promise<Res> {
-  const c = await ctx(), e = ETAPAS.find((x) => x.key === stage);
+  const c = await ctxDemo(), e = ETAPAS.find((x) => x.key === stage);
   if (!e) return { error: "Etapa desconocida." };
   try {
     const b = await bidDe(c, id);
@@ -283,7 +309,7 @@ export async function moverEtapa(id: string, stage: string): Promise<Res> {
   } catch (x) { return fallo(x); }
 }
 export async function guardarBid(_: Res, f: F): Promise<Res> {
-  const c = await ctx(), id = t(f, "id");
+  const c = await ctxDemo(), id = t(f, "id");
   try {
     await bidDe(c, id);
     const r = t(f, "responsible"), ok = uuid(r) && (await one("select 1 from users where id=$1", [r]));
@@ -293,12 +319,12 @@ export async function guardarBid(_: Res, f: F): Promise<Res> {
   } catch (e) { return fallo(e); }
 }
 export async function borrarBid(f: F) {
-  const c = await ctx();
+  const c = await ctxDemo();
   await q("delete from bids where id=$1 and company_id=$2", [t(f, "id"), c.company.id]);
   redirect("/postulaciones");
 }
 export async function guardarLineas(id: string, lines: Linea[]): Promise<Res> {
-  const c = await ctx();
+  const c = await ctxDemo();
   try {
     await bidDe(c, id);
     const nn = (v: unknown) => (Number.isFinite(Number(v)) && Number(v) >= 0 ? Number(v) : 0);
@@ -309,7 +335,7 @@ export async function guardarLineas(id: string, lines: Linea[]): Promise<Res> {
   } catch (e) { return fallo(e); }
 }
 export async function guardarReqs(_: Res, f: F): Promise<Res> {
-  const c = await ctx(), id = t(f, "id");
+  const c = await ctxDemo(), id = t(f, "id");
   try {
     await bidDe(c, id);
     const r: Record<string, number> = {};
@@ -323,30 +349,31 @@ export async function guardarReqs(_: Res, f: F): Promise<Res> {
 const itemDe = (c: Ctx, id: string) =>
   one<{ id: string; bid_id: string; title: string; done: boolean }>("select i.* from bid_items i join bids b on b.id=i.bid_id where i.id=$1 and b.company_id=$2", [id, c.company.id]);
 export async function marcarItem(f: F) {
-  const c = await ctx(), i = await itemDe(c, t(f, "id"));
+  const c = await ctxDemo(), i = await itemDe(c, t(f, "id"));
   if (!i) return;
   await q("update bid_items set done=not done where id=$1", [i.id]);
   await evento(i.bid_id, c, `${i.done ? "Reabrió" : "Completó"}: ${i.title}`);
   revalidatePath(`/postulaciones/${i.bid_id}`);
 }
 export async function agregarItem(_: Res, f: F): Promise<Res> {
-  const c = await ctx(), id = t(f, "bid_id");
+  const c = await ctxDemo(), id = t(f, "bid_id");
   if (!t(f, "title")) return { error: "Escribe el requisito." };
   try {
     await bidDe(c, id);
+    if (c.company.demo && (await one<{ n: number }>("select count(*)::int n from bid_items where bid_id=$1", [id]))!.n >= 40) return { error: LLENO };
     await q("insert into bid_items(bid_id,title,due,position) values($1,$2,$3,(select coalesce(max(position),0)+1 from bid_items where bid_id=$1))", [id, t(f, "title", 200), t(f, "due", 10) || null]);
     revalidatePath(`/postulaciones/${id}`);
     return { ok: "Requisito agregado" };
   } catch (e) { return fallo(e); }
 }
 export async function quitarItem(f: F) {
-  const c = await ctx(), i = await itemDe(c, t(f, "id"));
+  const c = await ctxDemo(), i = await itemDe(c, t(f, "id"));
   if (!i) return;
   await q("delete from bid_items where id=$1", [i.id]);
   revalidatePath(`/postulaciones/${i.bid_id}`);
 }
 export async function enlazarDoc(f: F) {
-  const c = await ctx(), i = await itemDe(c, t(f, "id")), d = t(f, "document_id");
+  const c = await ctxDemo(), i = await itemDe(c, t(f, "id")), d = t(f, "document_id");
   if (!i) return;
   const ok = uuid(d) && (await one("select 1 from documents where id=$1 and company_id=$2", [d, c.company.id]));
   await q("update bid_items set document_id=$2,done=$3 where id=$1", [i.id, ok ? d : null, !!ok]);
@@ -379,7 +406,7 @@ export async function editarDoc(_: Res, f: F): Promise<Res> {
   return { ok: "Documento actualizado" };
 }
 export async function archivarDoc(f: F) {
-  const c = await ctx();
+  const c = await ctxDemo();
   await q("update documents set archived=not archived where id=$1 and company_id=$2", [t(f, "id"), c.company.id]);
   revalidatePath("/documentos");
 }
@@ -391,8 +418,9 @@ export async function borrarDoc(f: F) {
 
 // ---------- Generador ----------
 export async function generar(_: Res, f: F): Promise<Res> {
-  const c = await ctx(), key = t(f, "template"), bidId = t(f, "bid_id"), itemId = t(f, "item_id");
+  const c = await ctxDemo(), key = t(f, "template"), bidId = t(f, "bid_id"), itemId = t(f, "item_id");
   let id: string;
+  if (c.company.demo && await llenoDemo("generated", c)) return { error: LLENO };
   try {
     const propia = uuid(key) ? await one<{ name: string; body: string }>("select name,body from templates where id=$1 and company_id=$2", [key, c.company.id]) : undefined;
     const p = propia ?? PLANTILLAS.find((x) => x.key === key);
@@ -408,14 +436,15 @@ export async function generar(_: Res, f: F): Promise<Res> {
   redirect(`/generador/${id}`);
 }
 export async function guardarGenerado(id: string, title: string, body: string): Promise<Res> {
-  const c = await ctx();
+  const c = await ctxDemo();
+  if (c.company.demo && body.length > 40000) return { error: "En el demo los documentos tienen un tamaño máximo." };
   const r = await one("update generated set title=$3,body=$4,updated_at=now() where id=$1 and company_id=$2 returning id", [id, c.company.id, title.trim().slice(0, 200) || "Documento", body.slice(0, 200000)]);
   if (!r) return { error: "Este documento ya no existe." };
   revalidatePath("/generador", "layout");
   return { ok: "Guardado" };
 }
 export async function borrarGenerado(f: F) {
-  const c = await ctx();
+  const c = await ctxDemo();
   await q("delete from generated where id=$1 and company_id=$2", [t(f, "id"), c.company.id]);
   redirect("/generador");
 }
@@ -554,6 +583,7 @@ export async function crearClave(_: Res, f: F): Promise<Res> {
 export async function renovarPlan(f: F) {
   const c = await maybeCtx();
   if (!c) redirect("/ingresar");
+  if (c.company.demo) redirect("/activar");
   const plan = PLANES.find((p) => p.key === t(f, "plan"));
   if (!plan || !planDe(c.company)) redirect("/inicio");
   redirect(`/pagar/${await pagoRenovacion(c.company.id, plan.key, { name: c.user.name, company: c.company.name, email: c.user.email, phone: "" })}`);
@@ -626,4 +656,36 @@ export async function cambiarPlan(_: Res, f: F): Promise<Res> {
   await q("update companies set plan=$2,paid_until=$3 where id=$1", [t(f, "id"), plan, plan ? hasta : null]);
   revalidatePath("/clientes");
   return { ok: "Plan actualizado" };
+}
+
+// ---------- Páginas oficiales ----------
+export async function agregarFuente(_: Res, f: F): Promise<Res> {
+  await adminCtx();
+  const name = t(f, "name", 120), url = t(f, "url", 600), depto = t(f, "depto", 60);
+  if (!name) return { error: "Escribe el nombre de la entidad." };
+  try {
+    const u = await urlSegura(direccion(url));
+    if (u.pathname === "/" && !u.search) return { error: "Pega la dirección de la página donde publican sus invitaciones o convocatorias, no la página principal." };
+    if (await one("select 1 from sources where url=$1", [url])) return { error: "Esa página ya está en la lista." };
+    const x = (await one<Fuente>("insert into sources(name,url,depto) values($1,$2,$3) returning *", [name, url, DEPARTAMENTOS.includes(depto) ? depto : ""]))!;
+    try {
+      const r = await leerFuente(x);
+      revalidatePath("/buscar");
+      return { ok: `Listo: reconocimos ${r.leidos} avisos, ${r.abiertos} abiertos. Desde ahora la revisamos por ti.` };
+    } catch (e) {
+      await q("delete from sources where id=$1", [x.id]);
+      return { error: `${e instanceof Error ? e.message : "No se pudo leer."} No la agregamos.` };
+    }
+  } catch (e) { return fallo(e); }
+}
+export async function releerFuente(_: Res, f: F): Promise<Res> {
+  await adminCtx();
+  const x = uuid(t(f, "id")) ? await one<Fuente>("select * from sources where id=$1", [t(f, "id")]) : undefined;
+  if (!x) return { error: "Esta página ya no está en la lista." };
+  try { const r = await leerFuente(x); revalidatePath("/buscar"); return { ok: `${r.leidos} avisos leídos, ${r.abiertos} abiertos` }; } catch (e) { revalidatePath("/buscar"); return fallo(e); }
+}
+export async function quitarFuente(f: F) {
+  await adminCtx();
+  if (uuid(t(f, "id"))) await q("delete from sources where id=$1", [t(f, "id")]);
+  revalidatePath("/buscar");
 }

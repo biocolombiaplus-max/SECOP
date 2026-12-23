@@ -1,10 +1,12 @@
 import { one, q } from "./db";
 import { countdown, date, daysUntil, moneyShort } from "./format";
+import { limpiarDemos, procesosDemo } from "./demo";
 import { recordarPagos } from "./pagos";
 import { vencido } from "./planes";
 import { afinidad, type Criterios } from "./match";
 import { appUrl, esc, layout, sendMail } from "./mail";
-import { buscar, obtener, type Filtros, type Proceso } from "./secop";
+import { leerFuentes, otras, traer } from "./fuentes";
+import { buscar, type Filtros, type Proceso } from "./secop";
 
 type Company = Criterios & { plan?: string | null; paid_until?: string | null; id: string; name: string; data: Record<string, string> };
 type Search = { id: string; company_id: string; name: string; filters: Filtros; frequency: string; recipients: string[]; last_mail_at: Date | null };
@@ -29,6 +31,7 @@ export async function correrBusqueda(s: Search, c: Company) {
     vistos.push(...r.procesos);
     if (r.leidos < 200) break;
   }
+  vistos.push(...await otras(s.filters));
   for (const p of vistos) {
     const ins = await q(
       `insert into hits(company_id,search_id,process_id,data,score) values($1,$2,$3,$4::jsonb,$5) on conflict(company_id,process_id) do nothing returning id`,
@@ -42,7 +45,7 @@ export async function correrBusqueda(s: Search, c: Company) {
 
 const tarjeta = (p: Proceso, score: number | null) => `
 <table role="presentation" width="100%" style="border:1px solid #e1e5f0;border-radius:11px;margin:0 0 12px" cellpadding="0" cellspacing="0"><tr><td style="padding:16px 18px">
-<div style="font-size:12px;color:#6b7290">${esc(p.entidad)} · ${esc(p.depto)}</div>
+<div style="font-size:12px;color:#6b7290">${esc([p.entidad, p.depto, p.fuente && (p.fuente === "SECOP I" ? p.fuente : "Página oficial")].filter(Boolean).join(" · "))}</div>
 <a href="${esc(`${appUrl()}/proceso/${encodeURIComponent(p.id)}`)}" style="display:block;margin:5px 0 8px;color:#11162b;font-weight:600;font-size:15px;line-height:1.4;text-decoration:none">${esc((p.descripcion || p.nombre).slice(0, 220))}</a>
 <div style="font-size:13px;color:#2b324b"><b>${esc(moneyShort(p.precio))}</b> · ${esc(p.modalidad)} · <b style="color:#c2362b">${esc(countdown(p.cierre))}</b>${score != null ? ` · Afinidad ${score} %` : ""}</div>
 </td></tr></table>`;
@@ -78,9 +81,9 @@ export function cambios(a: Proceso, b: Proceso): string[] {
 const ACTIVAS = "('analisis','preparando','presentada','evaluacion')";
 
 async function seguimiento(r: Resumen, porEmpresa: Map<string, string[]>) {
-  const bids = await q<{ id: string; company_id: string; process_id: string; data: Proceso }>(`select id,company_id,process_id,data from bids where stage in ${ACTIVAS}`);
+  const bids = await q<{ id: string; company_id: string; process_id: string; data: Proceso }>(`select b.id,b.company_id,b.process_id,b.data from bids b join companies c on c.id=b.company_id where not c.demo and b.stage in ${ACTIVAS}`);
   if (!bids.length) return;
-  const nuevos = new Map((await obtener([...new Set(bids.map((b) => b.process_id))], true)).map((p) => [p.id, p]));
+  const nuevos = new Map((await traer([...new Set(bids.map((b) => b.process_id))], true)).map((p) => [p.id, p]));
   for (const b of bids) {
     const p = nuevos.get(b.process_id);
     if (!p) continue;
@@ -108,13 +111,13 @@ async function recordatorios(r: Resumen, porEmpresa: Map<string, string[]>, clav
   };
   const bids = await q<{ id: string; company_id: string; deadline: Date; data: Proceso; faltan: number }>(
     `select b.id,b.company_id,b.deadline,b.data,(select count(*)::int from bid_items i where i.bid_id=b.id and not i.done) faltan
-     from bids b where b.stage in ('analisis','preparando') and b.deadline > now() and b.deadline < now()+interval '8 days'`);
+     from bids b join companies c on c.id=b.company_id where not c.demo and b.stage in ('analisis','preparando') and b.deadline > now() and b.deadline < now()+interval '8 days'`);
   for (const b of bids) {
     const d = daysUntil(b.deadline)!, hito = [1, 3, 7].find((x) => d <= x);
     if (hito) await poner(b.company_id, `cierre:${b.id}:${+new Date(b.deadline)}:${hito}`,
       fila(`${countdown(b.deadline)}: ${b.data.entidad}`, `${date(b.deadline, true)}. ${b.faltan ? `Faltan ${b.faltan} requisitos por completar.` : "Todos los requisitos están listos: no olvides presentar la oferta en SECOP II."}`, `/postulaciones/${b.id}`));
   }
-  const docs = await q<{ id: string; company_id: string; name: string; expires_at: string }>("select id,company_id,name,expires_at from documents where not archived and expires_at <> '' and expires_at is not null");
+  const docs = await q<{ id: string; company_id: string; name: string; expires_at: string }>("select d.id,d.company_id,d.name,d.expires_at from documents d join companies c on c.id=d.company_id where not c.demo and not archived and expires_at <> '' and expires_at is not null");
   for (const x of docs) {
     const d = daysUntil(x.expires_at)!, hito = d < 0 ? -1 : [0, 7, 30].find((h) => d <= h);
     if (d < -30 || hito === undefined) continue;
@@ -128,8 +131,10 @@ export async function correrTodo(): Promise<Resumen> {
   const libre = await one("insert into locks(name,at) values('alertas',now()) on conflict(name) do update set at=now() where locks.at < now()-interval '10 minutes' returning name");
   if (!libre) return { ...r, errores: ["Ya hay una revisión en curso."] };
   try {
-    const companies = new Map((await q<Company>("select * from companies")).map((c) => [c.id, c]));
-    for (const s of await q<Search>("select * from searches where frequency<>'pausada' order by last_run_at nulls first")) {
+    // Primero las páginas oficiales: lo que aparezca hoy entra en las alertas de hoy.
+    try { for (const e of await leerFuentes()) console.error("[fuentes]", e); } catch (e) { r.errores.push(`Páginas oficiales: ${e instanceof Error ? e.message : e}`); }
+    const companies = new Map((await q<Company>("select * from companies where not demo")).map((c) => [c.id, c]));
+    for (const s of await q<Search>("select s.* from searches s join companies c on c.id=s.company_id where not c.demo and s.frequency<>'pausada' order by s.last_run_at nulls first")) {
       const c = companies.get(s.company_id)!;
       if (vencido(c)) continue;
       r.busquedas++;
@@ -160,7 +165,9 @@ export async function correrTodo(): Promise<Resumen> {
       }
     }
     try { r.correos += await recordarPagos(); } catch (e) { r.errores.push(`Planes: ${e instanceof Error ? e.message : e}`); }
+    try { await limpiarDemos(); await procesosDemo(true); } catch (e) { console.error("[demo]", e instanceof Error ? e.message : e); }
     await q("delete from sessions where expires_at < now()");
+    await q("delete from cache where at < now()-interval '3 days'");
     await q("delete from login_attempts where at < now()-interval '1 day'");
     await q("delete from files where not complete and created_at < now()-interval '1 day'");
   } finally {

@@ -6,6 +6,7 @@ const OK = /\.(pdf|docx?|xlsx?|pptx?|csv|txt|png|jpe?g|zip|rar|7z|xml|p7z)$/i;
 export async function POST(req: Request) {
   const c = await maybeCtx();
   if (!c) return Response.json({ error: "Tu sesión terminó. Ingresa de nuevo." }, { status: 401 });
+  if (c.company.demo) return Response.json({ error: "En el demo no se suben archivos. En tu cuenta sí, hasta de 60 MB cada uno." }, { status: 403 });
   const b = await req.json().catch(() => null);
   const size = Number(b?.size), name = safeName(String(b?.name ?? ""));
   if (!Number.isInteger(size) || size <= 0) return Response.json({ error: "El archivo está vacío." }, { status: 400 });

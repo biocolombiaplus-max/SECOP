@@ -1,6 +1,7 @@
 import { ArrowRight, Check, Minus, ShieldCheck } from "lucide-react";
 import type { Metadata } from "next";
 import Link from "next/link";
+import { BotonDemo } from "@/components/demo";
 import { BuscadorVivo, Solicitud } from "@/components/landing";
 import { Marca } from "@/components/ui";
 import { getSetting } from "@/lib/db";
@@ -10,7 +11,7 @@ import { PLANES, type Plan, type Ventas } from "@/lib/planes";
 import "./landing.css";
 
 export const dynamic = "force-dynamic";
-const D = "Busca procesos del SECOP II, recibe alertas, genera tus documentos y controla cada oferta. Planes mensuales desde $ 39.900.";
+const D = "Busca procesos del SECOP y de páginas oficiales, recibe alertas, genera tus documentos y controla cada oferta. Planes mensuales desde $ 39.900.";
 export const metadata: Metadata = { title: { absolute: "BIOadjudica: encuentra y prepara licitaciones del SECOP" }, description: D, robots: { index: true, follow: true }, openGraph: { ...COMPARTIR, url: "/" } };
 
 const cant = (n: number, uno: string, v: string) => (n === Infinity ? `${v[0].toUpperCase()}${v.slice(1)} sin límite` : `${n} ${n === 1 ? uno : v}`);
@@ -22,7 +23,8 @@ const incluye = (p: Plan): [boolean, string][] => [
 const FAQ: [string, string][] = [
   ["¿Hay permanencia?", "No. Pagas cada mes y, si no renuevas, el acceso se pausa. No hay cláusulas ni cobros por retirarte."],
   ["¿Cómo renuevo cada mes?", "Te enviamos un correo con el enlace de pago antes del vencimiento. No guardamos tu tarjeta ni hacemos cobros automáticos."],
-  ["¿De dónde salen los procesos?", "De los datos abiertos del SECOP II que publica Colombia Compra Eficiente. Esa fuente puede ir unos días atrás de la plataforma oficial, así que en procesos de plazo muy corto conviene revisar también el SECOP II."],
+  ["¿De dónde salen los procesos?", "De los datos abiertos del SECOP II, el SECOP I y los planes anuales de adquisiciones, que publica Colombia Compra Eficiente, y de una lista de páginas oficiales de entidades que sigue creciendo. Los datos abiertos pueden ir unos días atrás de la plataforma oficial, así que en procesos de plazo muy corto conviene revisar también el portal."],
+  ["¿Encuentra procesos de hospitales públicos, Ecopetrol o EPM?", "Sí, los que cada entidad publica: los de las Empresas Sociales del Estado y EPM en el SECOP II, y las compras que Ecopetrol y los hospitales planean, con su correo de contacto. Las invitaciones cerradas que Ecopetrol envía por su propio sistema solo las ven los proveedores inscritos."],
   ["¿BIOadjudica presenta la oferta por mí?", "Prepara todo, pero la presentación se hace en el SECOP II con el usuario de tu empresa. Descargas el expediente ordenado y lo cargas allá."],
   ["¿Me garantizan ganar?", "No, y desconfía de quien lo prometa. La entidad decide según el pliego. BIOadjudica te ayuda a llegar a más procesos, a tiempo y con los documentos completos."],
   ["¿Sirve si nunca he licitado?", "Sí. Al elegir un proceso, recibes la lista de documentos que suelen pedir en esa modalidad y las plantillas para prepararlos."],
@@ -34,11 +36,13 @@ export default async function Landing() {
   const [v, ep] = await Promise.all([getSetting<Ventas>("ventas"), getSetting("epayco")]).catch(() => []);
   const wa = v?.whatsapp ?? "";
   return <div className="lp">
-    <header className="lp-hero"><nav className="lp-nav" aria-label="Principal"><Link href="/" className="brand"><Marca /></Link><div className="lp-links"><a href="#como">Cómo funciona</a><a href="#planes">Planes</a><a href="#preguntas">Preguntas</a></div><Link className="lp-in" href="/ingresar">Ingresar</Link></nav>
-      <div className="lp-w lp-h"><div><h1>Tu próximo contrato con el Estado ya está publicado</h1><p>BIOadjudica lo encuentra en el SECOP II, te avisa al correo y te ayuda a preparar la oferta completa antes del cierre.</p><div className="lp-ctas"><a className="lp-b" href="#planes">Ver planes desde {money(PLANES[0].precio)} al mes<ArrowRight size={21} aria-hidden /></a></div><p className="lp-sin">Pago mes a mes, sin permanencia.</p></div><BuscadorVivo /></div></header>
+    <header className="lp-hero"><nav className="lp-nav" aria-label="Principal"><Link href="/" className="brand"><Marca /></Link><div className="lp-links"><a href="#demo">Demo</a><a href="#como">Cómo funciona</a><a href="#planes">Planes</a><a href="#preguntas">Preguntas</a></div><Link className="lp-in" href="/ingresar">Ingresar</Link></nav>
+      <div className="lp-w lp-h"><div><h1>Tu próximo contrato con el Estado ya está publicado</h1><p>BIOadjudica lo encuentra en el SECOP y en páginas oficiales, te avisa al correo y te ayuda a preparar la oferta completa antes del cierre.</p><div className="lp-ctas"><BotonDemo>Probar el demo gratis<ArrowRight size={21} aria-hidden /></BotonDemo><a className="lp-b alt" href="#planes">Ver planes</a></div><p className="lp-sin">Desde {money(PLANES[0].precio)} al mes, sin permanencia. El demo no pide registro.</p></div><BuscadorVivo /></div></header>
     <main>
+      <section className="lp-demo" id="demo"><div className="lp-w"><div className="lp-dt"><h2>No te lo imagines: entra y úsala</h2><div><p>Es la plataforma completa, no un video. Te prestamos una empresa de ejemplo con procesos reales de hoy para que busques, te postules y descargues tu primera carta.</p><BotonDemo>Entrar al demo<ArrowRight size={21} aria-hidden /></BotonDemo><p className="lp-sin">Sin registro ni tarjeta. Dura 2 horas y es solo tuyo.</p></div></div>
+        <img src="/web/demo.webp" width={1366} height={860} alt="La plataforma abierta con una empresa de ejemplo y procesos reales" loading="lazy" /></div></section>
       <section className="lp-w lp-como" id="como"><h2>Del aviso a la oferta presentada, en un solo lugar</h2>
-        <div className="lp-paso"><div><h3>Te enteras de lo que sí te sirve</h3><p>Dinos qué vendes, dónde trabajas y qué valores manejas. Cada proceso llega con un puntaje de afinidad y la razón de ese puntaje.</p><ul><li>Correo cuando aparece un proceso o cambia una fecha</li><li>Recordatorios 7, 3 y 1 día antes del cierre</li><li>Oculta los contratos que ya tienen proveedor</li></ul></div><img src="/web/inicio.webp" width={1366} height={860} alt="Pantalla de inicio con cierres próximos y oportunidades nuevas" loading="lazy" /></div>
+        <div className="lp-paso"><div><h3>Te enteras de lo que sí te sirve</h3><p>Dinos qué vendes, dónde trabajas y qué valores manejas. Cada proceso llega con un puntaje de afinidad y la razón de ese puntaje.</p><ul><li>Correo cuando aparece un proceso o cambia una fecha</li><li>Recordatorios 7, 3 y 1 día antes del cierre</li><li>SECOP II, SECOP I y páginas oficiales en una sola búsqueda</li><li>Próximas compras, antes de que abran el proceso</li></ul></div><img src="/web/inicio.webp" width={1366} height={860} alt="Pantalla de inicio con cierres próximos y oportunidades nuevas" loading="lazy" /></div>
         <div className="lp-paso inv"><div><h3>Sabes si vale la pena competir</h3><p>Antes de invertir horas en una oferta, mira a qué precio se adjudican procesos parecidos y quiénes los ganan.</p><ul><li>Valor típico adjudicado frente al presupuesto</li><li>Número de ofertas que suele recibir la entidad</li><li>Tus indicadores comparados con los del pliego</li></ul></div><img src="/web/proceso.webp" width={1366} height={860} alt="Detalle de un proceso con el historial de precios y ganadores" loading="lazy" /></div>
         <div className="lp-paso"><div><h3>Armas la oferta sin empezar de cero</h3><p>Tu logo, tus datos y los del proceso se escriben solos en cada documento. Lo que tengas vigente se enlaza a la lista de requisitos.</p><ul><li>Carta, certificaciones, consorcio, propuesta y más</li><li>Cotizador con IVA y valor en letras</li><li>Todo numerado en un ZIP para subir al SECOP II</li></ul></div><img src="/web/postulacion.webp" width={1366} height={860} alt="Lista de requisitos de una postulación" loading="lazy" /></div>
         <p className="lp-nota">Las pantallas muestran datos de ejemplo.</p></section>

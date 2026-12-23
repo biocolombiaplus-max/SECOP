@@ -41,7 +41,7 @@ export default async function P() {
         <Link href="/postulaciones"><b className="num">{moneyShort(k.valor).replace("Sin valor", "$ 0")}</b><span>Valor en juego</span></Link>
         <Link href="/postulaciones"><b className="num">{k.decididas ? `${Math.round((100 * k.ganadas) / k.decididas)} %` : 0}</b><span>{k.decididas ? `Ganadas: ${k.ganadas} de ${k.decididas}` : "Contratos ganados"}</span></Link>
       </div>
-      {listos < 4 && <section className="panel"><div className="between"><h2>Deja todo listo para ofertar</h2><span className="mute small">{listos} de 4 pasos</span></div>
+      {listos < 4 && !company.demo && <section className="panel"><div className="between"><h2>Deja todo listo para ofertar</h2><span className="mute small">{listos} de 4 pasos</span></div>
         <div className="bar" style={{ margin: "12px 0 6px" }}><i style={{ width: `${listos * 25}%` }} /></div>
         <div className="two" style={{ gap: "4px 24px" }}>{pasos.filter((p) => !p.ok).map((p) => <Link key={p.h} href={p.h} className="between" style={{ padding: "12px 0", color: "var(--ink)", flexWrap: "nowrap" }}><span><span className="strong">{p.t}</span><br /><span className="small mute">{p.d}</span></span><ArrowRight size={18} /></Link>)}</div></section>}
       <div className="two">

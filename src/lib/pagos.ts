@@ -178,7 +178,7 @@ export async function recordarPagos(): Promise<number> {
   let n = 0;
   const cs = await q<{ id: string; name: string; plan: string; paid_until: string; uid: string; uname: string; email: string }>(
     `select distinct on (u.id,c.plan,c.paid_until) c.id,c.name,c.plan,c.paid_until,u.id uid,u.name uname,u.email from companies c join company_members m on m.company_id=c.id join users u on u.id=m.user_id
-     where c.plan is not null and c.paid_until is not null and u.active and u.role<>'admin' order by u.id,c.plan,c.paid_until,c.created_at`);
+     where c.plan is not null and not c.demo and c.paid_until is not null and u.active and u.role<>'admin' order by u.id,c.plan,c.paid_until,c.created_at`);
   for (const c of cs) {
     const d = daysUntil(c.paid_until)!, p = planDe(c);
     if (!p || d > 5 || d < -5) continue;

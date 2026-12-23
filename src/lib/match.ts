@@ -19,11 +19,12 @@ export function afinidad(p: Proceso, c: Criterios): Afinidad {
     suma(45, hay.length > 0, `El objeto menciona ${hay.slice(0, 3).join(", ")}`, "El objeto no menciona tus palabras clave");
   }
   const cods = c.unspsc.map(prefijoUnspsc).filter((x) => x.length >= 2);
-  if (cods.length) suma(25, cods.some((x) => p.unspsc.startsWith(x)), `Código UNSPSC ${p.unspsc} dentro de los tuyos`, `Código UNSPSC ${p.unspsc || "sin definir"} fuera de los tuyos`);
-  if (c.departments.length) suma(15, c.departments.some((d) => norm(d) === norm(p.depto)), `Está en ${p.depto}, donde trabajas`, `Está en ${p.depto || "un lugar sin definir"}, fuera de tu zona`);
+  // Las páginas oficiales no clasifican sus avisos: no se castiga lo que la fuente no trae.
+  if (cods.length && !(p.fuente && !p.unspsc)) suma(25, cods.some((x) => p.unspsc.startsWith(x)), `Código UNSPSC ${p.unspsc} dentro de los tuyos`, `Código UNSPSC ${p.unspsc || "sin definir"} fuera de los tuyos`);
+  if (c.departments.length && !(p.fuente && !p.depto)) suma(15, c.departments.some((d) => norm(d) === norm(p.depto)), `Está en ${p.depto}, donde trabajas`, `Está en ${p.depto || "un lugar sin definir"}, fuera de tu zona`);
   if ((c.min_value != null || c.max_value != null) && p.precio)
     suma(15, p.precio >= (c.min_value ?? 0) && p.precio <= (c.max_value ?? Infinity), `${moneyShort(p.precio)} está en tu rango`, `${moneyShort(p.precio)} está fuera de tu rango`);
-  if (!esOfertable(p.modalidad)) r.push({ ok: false, texto: "Esta modalidad no recibe ofertas en SECOP II" });
+  if (!p.fuente && !esOfertable(p.modalidad)) r.push({ ok: false, texto: "Esta modalidad no recibe ofertas en SECOP II" });
   return { score: total ? Math.round((100 * puntos) / total) : null, razones: r };
 }
 export const nivel = (s: number | null) => (s == null ? "none" : s >= 70 ? "alta" : s >= 40 ? "media" : "baja");

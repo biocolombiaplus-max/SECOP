@@ -42,7 +42,7 @@ export const CAMPOS = SECCIONES.flatMap((s) => s.campos);
 export interface CompanyRow {
   id: string; name: string; nit: string; data: Record<string, string>; logo_file: string | null;
   keywords: string[]; unspsc: string[]; departments: string[]; min_value: number | null; max_value: number | null;
-  plan?: string | null; paid_until?: string | null;
+  plan?: string | null; paid_until?: string | null; demo?: boolean;
 }
 export interface Exp { client: string; contract_no: string; object: string; value: number; start_date: string | null; end_date: string | null; unspsc: string[] }
 export interface Linea { descripcion: string; unidad: string; cantidad: number; precio: number; iva: number }

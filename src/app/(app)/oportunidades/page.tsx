@@ -11,7 +11,7 @@ export const metadata = { title: "Oportunidades" };
 const VISTAS = [["", "Por revisar"], ["nueva", "Nuevas"], ["descartada", "Descartadas"], ["cerradas", "Cerradas"]] as const;
 export default async function P({ searchParams }: { searchParams: Promise<{ ver?: string; pagina?: string }> }) {
   const { company } = await ctx(), sp = await searchParams, ver = sp.ver ?? "", pag = Math.max(1, Number(sp.pagina) || 1);
-  const viva = "(h.data->>'cierre' is null or (h.data->>'cierre')::timestamptz>now())";
+  const viva = "(case when h.data->>'cierre' is null then h.data->>'fuente' is null or coalesce((h.data->>'publicado')::timestamptz,h.found_at)>now()-interval '20 days' else (h.data->>'cierre')::timestamptz>now() end)";
   const cond = ver === "cerradas" ? `not ${viva}` : ver === "descartada" ? "h.state='descartada'" : ver === "nueva" ? `h.state='nueva' and ${viva}` : `h.state<>'descartada' and ${viva}`;
   const hs = await q<{ id: string; data: Proceso; state: string; alerta: string | null }>(`select h.id,h.data,h.state,s.name alerta from hits h left join searches s on s.id=h.search_id where h.company_id=$1 and ${cond}
     and not exists(select 1 from bids b where b.company_id=h.company_id and b.process_id=h.process_id) order by h.score desc nulls last,h.found_at desc limit 31 offset $2`, [company.id, (pag - 1) * 30]);
