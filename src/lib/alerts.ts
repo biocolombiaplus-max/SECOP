@@ -1,5 +1,6 @@
 import { one, q } from "./db";
 import { countdown, date, daysUntil, moneyShort } from "./format";
+import { recordarPagos } from "./pagos";
 import { vencido } from "./planes";
 import { afinidad, type Criterios } from "./match";
 import { appUrl, esc, layout, sendMail } from "./mail";
@@ -158,6 +159,7 @@ export async function correrTodo(): Promise<Resumen> {
         r.errores.push(`Avisos de ${c.name}: ${e instanceof Error ? e.message : e}`);
       }
     }
+    try { r.correos += await recordarPagos(); } catch (e) { r.errores.push(`Planes: ${e instanceof Error ? e.message : e}`); }
     await q("delete from sessions where expires_at < now()");
     await q("delete from login_attempts where at < now()-interval '1 day'");
     await q("delete from files where not complete and created_at < now()-interval '1 day'");

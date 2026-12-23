@@ -1,7 +1,7 @@
 "use client";
 import { Search } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
-import { solicitarPlan, type Res } from "@/lib/actions";
+import { solicitarPlan } from "@/lib/actions";
 import { countdown, moneyShort, num, urgency } from "@/lib/format";
 import { Form } from "./client";
 
@@ -35,16 +35,14 @@ export function BuscadorVivo() {
   </div>;
 }
 
-export function Solicitud({ planes, pagos, whatsapp }: { planes: { key: string; nombre: string; precio: string }[]; pagos: Record<string, string>; whatsapp: string }) {
-  const [plan, setPlan] = useState("profesional"), [listo, setListo] = useState<string | null>(null);
+export function Solicitud({ planes }: { planes: { key: string; nombre: string; precio: string }[] }) {
+  const [plan, setPlan] = useState("profesional");
   useEffect(() => {
     const f = () => { const k = new URLSearchParams(location.search).get("plan"); if (k && planes.some((p) => p.key === k)) setPlan(k); };
     const c = (e: MouseEvent) => { const k = (e.target as HTMLElement).closest<HTMLElement>("[data-plan]")?.dataset.plan; if (k) setPlan(k); };
     f(); document.addEventListener("click", c); return () => document.removeEventListener("click", c);
   }, [planes]);
-  const accion = async (p: Res, f: FormData) => { const r = await solicitarPlan(p, f); if (r.ok !== undefined && !r.error) setListo(plan); return r; };
-  if (listo) return <div className="lp-ok" role="status"><h3>Recibimos tu solicitud</h3>{pagos[listo] ? <><p>Para activar el plan {planes.find((p) => p.key === listo)!.nombre}, haz el primer pago mensual. Después te enviamos tu acceso al correo.</p><a className="lp-b" href={pagos[listo]}>Pagar {planes.find((p) => p.key === listo)!.precio}</a></> : <p>Te contactaremos para coordinar el pago y activar tu cuenta.</p>}{whatsapp && <a className="lp-b alt" href={`https://wa.me/${whatsapp}`}>Escribir por WhatsApp</a>}</div>;
-  return <Form action={accion} submit="Solicitar mi cuenta" btn="lp-b wide" className="lp-form">
+  return <Form action={solicitarPlan} submit="Continuar al pago" btn="lp-b wide" className="lp-form">
     <fieldset><legend>Plan</legend><div className="lp-seg">{planes.map((p) => <label key={p.key}><input type="radio" name="plan" value={p.key} checked={plan === p.key} onChange={() => setPlan(p.key)} /><span><b>{p.nombre}</b>{p.precio}</span></label>)}</div></fieldset>
     <label className="field"><span>Tu nombre</span><input name="name" autoComplete="name" required /></label><label className="field"><span>Empresa</span><input name="company" autoComplete="organization" required /></label>
     <label className="field"><span>Correo</span><input name="email" type="email" autoComplete="email" required /></label><label className="field"><span>Celular</span><input name="phone" type="tel" autoComplete="tel" required /></label>

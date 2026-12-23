@@ -7,7 +7,7 @@ export const PLANES: Plan[] = [
   { key: "profesional", nombre: "Profesional", precio: 79900, para: "Para empresas que se presentan cada mes", alertas: 15, postulaciones: Infinity, empresas: 1, usuarios: 5, mercado: true, destacado: true },
   { key: "agencia", nombre: "Agencia", precio: 139900, para: "Para asesores y grupos con varias empresas", alertas: Infinity, postulaciones: Infinity, empresas: 5, usuarios: 15, mercado: true },
 ];
-export interface Ventas { empresa: string; nit: string; email: string; whatsapp: string; pagos: Record<string, string> }
+export interface Ventas { empresa: string; nit: string; email: string; whatsapp: string; llave?: string; titular?: string }
 type C = { plan?: string | null; paid_until?: string | null };
 /** Sin plan = empresa propia de la plataforma, sin límites. */
 export const planDe = (c: C) => PLANES.find((p) => p.key === c.plan);

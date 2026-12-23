@@ -2,9 +2,9 @@
 import { revalidatePath } from "next/cache";
 import { headers } from "next/headers";
 import { redirect } from "next/navigation";
-import { adminCtx, ctx, endSession, session, startSession, type Ctx } from "./auth";
+import { adminCtx, ctx, endSession, maybeCtx, session, startSession, type Ctx } from "./auth";
 import { correrBusqueda, correoAlerta, correrTodo } from "./alerts";
-import { checkPassword, encrypt, hashPassword, safeEqual } from "./crypto";
+import { checkPassword, decrypt, encrypt, hashPassword, safeEqual } from "./crypto";
 import { getSetting, one, q, setSetting } from "./db";
 import { PLANTILLAS, requisitos } from "./docs/templates";
 import { CAMPOS, rellenar, totales, valores, type BidRow, type Exp, type Linea } from "./docs/vars";
@@ -13,6 +13,7 @@ import { INDICADORES } from "./match";
 import { appUrl, layout, sendMail, smtp, type Smtp } from "./mail";
 import { DEPARTAMENTOS, codigoUnspsc, filtrosDeParams, obtener, type Proceso } from "./secop";
 import { ETAPAS } from "./etapas";
+import { aprobar, avisar, crearPago, datosLlave, pago, pagoRenovacion, sesionEpayco, tokenEpayco } from "./pagos";
 import { PLANES, limite, planDe, type Ventas } from "./planes";
 
 export interface Res { ok?: string; error?: string }
@@ -445,37 +446,94 @@ export async function cambiarClave(_: Res, f: F): Promise<Res> {
 export async function solicitarPlan(_: Res, f: F): Promise<Res> {
   if (t(f, "sitio")) return { ok: "Recibido" }; // campo trampa para robots
   const name = t(f, "name", 120), company = t(f, "company", 160), email = t(f, "email", 160).toLowerCase(), phone = t(f, "phone", 40);
-  const plan = PLANES.find((p) => p.key === t(f, "plan"))?.key ?? "";
+  const plan = PLANES.find((p) => p.key === t(f, "plan"));
+  if (!plan) return { error: "Elige un plan." };
   if (!name || !company) return { error: "Escribe tu nombre y el de tu empresa." };
   if (!EMAIL.test(email)) return { error: "Revisa el correo: no parece válido." };
   if (phone.replace(/\D/g, "").length < 7) return { error: "Revisa el celular: le faltan números." };
   if (!f.get("datos")) return { error: "Necesitamos tu autorización para usar estos datos y contactarte." };
+  let id: string;
   try {
     const key = `lead|${((await headers()).get("x-forwarded-for") ?? "").split(",")[0].trim()}`;
     if ((await one<{ c: number }>("select count(*)::int c from login_attempts where key=$1 and at>now()-interval '1 hour'", [key]))!.c >= 5) return { error: "Ya recibimos varias solicitudes desde tu conexión. Intenta más tarde." };
     await q("insert into login_attempts(key) values($1)", [key]);
-    await q("insert into leads(name,company,email,phone,plan,message) values($1,$2,$3,$4,$5,$6)", [name, company, email, phone, plan, t(f, "message", 1500)]);
+    const l = await one<{ id: string }>("insert into leads(name,company,email,phone,plan,message) values($1,$2,$3,$4,$5,$6) returning id", [name, company, email, phone, plan.key, t(f, "message", 1500)]);
+    id = await crearPago(plan.key, { name, company, email, phone, lead: l!.id });
   } catch (e) {
     console.error("[ventas]", e);
     return { error: "No pudimos guardar tu solicitud. Intenta de nuevo en unos minutos." };
   }
-  // La solicitud ya quedó guardada: si el correo falla, se ve igual en Clientes.
+  await avisar("ventas", `Nuevo interesado: ${company}`, "Alguien quiere contratar Adjudica", `${name}, de ${company}. Plan: ${plan.nombre}. Correo: ${email}. Celular: ${phone}. ${t(f, "message", 1500)}`, { href: `${appUrl()}/clientes`, label: "Ver interesados" });
+  redirect(`/pagar/${id}`);
+}
+// ---------- Pagos ----------
+export async function iniciarEpayco(id: string): Promise<{ sessionId?: string; test?: boolean; error?: string }> {
   try {
-    const v = await getSetting<Ventas>("ventas"), to = v?.email ? [v.email] : (await q<{ email: string }>("select email from users where active and role='admin'")).map((u) => u.email);
-    await sendMail(to, `Nuevo interesado: ${company}`, layout("Alguien quiere contratar Adjudica", `${name}, de ${company}. Plan: ${PLANES.find((p) => p.key === plan)?.nombre ?? "sin elegir"}. Correo: ${email}. Celular: ${phone}. ${t(f, "message", 1500)}`, "", { href: `${appUrl()}/clientes`, label: "Ver interesados" }));
-  } catch (e) { console.error("[ventas] correo", e instanceof Error ? e.message : e); }
-  return { ok: plan };
+    const p = await pago(String(id));
+    if (!p || p.state === "aprobado") return { error: "Este pago ya no está disponible. Actualiza la página." };
+    const key = `epayco|${p.id}`;
+    if ((await one<{ c: number }>("select count(*)::int c from login_attempts where key=$1 and at>now()-interval '1 hour'", [key]))!.c >= 20) return { error: "Demasiados intentos. Espera una hora o paga con llave." };
+    await q("insert into login_attempts(key) values($1)", [key]);
+    return await sesionEpayco(p);
+  } catch (e) {
+    console.error("[pagos] sesión", e instanceof Error ? e.message : e);
+    return { error: "ePayco no respondió. Intenta de nuevo en un momento o paga con llave." };
+  }
+}
+export async function reportarLlave(_: Res, f: F): Promise<Res> {
+  const payer = t(f, "payer", 120), note = t(f, "note", 80), p0 = await pago(t(f, "id"));
+  if (!p0) return { error: "No encontramos este pago." };
+  if (!payer || !note) return { error: "Escribe quién hizo el pago y el número del comprobante." };
+  const p = await one("update payments set state='reportado',method='llave',payer=$2,note=$3 where id=$1 and state in ('abierto','rechazado','pendiente') returning id", [p0.id, payer, note]);
+  revalidatePath(`/pagar/${p0.id}`);
+  if (p) await avisar("ventas", `Verifica un pago por llave: ${p0.company}`, "Un cliente reportó un pago por llave", `${p0.company} dice que envió $ ${p0.amount.toLocaleString("es-CO")} a ${datosLlave(await getSetting<Ventas>("ventas")).llave}. Salió a nombre de ${payer}, comprobante ${note}, referencia ${p0.code}. Confírmalo solo cuando veas el dinero en tu cuenta.`, { href: `${appUrl()}/clientes`, label: "Revisar el pago" });
+  return { ok: "Pago reportado" };
+}
+export async function crearClave(_: Res, f: F): Promise<Res> {
+  const pass = String(f.get("password") ?? ""), p = await pago(t(f, "id"));
+  if (pass.length < 10) return { error: "La contraseña debe tener al menos 10 caracteres." };
+  // El enlace sirve una sola vez: al usarlo se borra el usuario pendiente.
+  const u = p && p.state === "aprobado" ? await one<{ uid: string }>("with x as (select id,pending_user from payments where id=$1 and pending_user is not null for update) update payments p set pending_user=null from x where p.id=x.id returning x.pending_user uid", [p.id]) : undefined;
+  if (!u) return { error: "Este enlace ya se usó. Ingresa con tu correo y tu contraseña." };
+  await q("update users set password_hash=$2 where id=$1", [u.uid, await hashPassword(pass)]);
+  await startSession(u.uid);
+  redirect("/empresa");
+}
+export async function renovarPlan(f: F) {
+  const c = await maybeCtx();
+  if (!c) redirect("/ingresar");
+  const plan = PLANES.find((p) => p.key === t(f, "plan"));
+  if (!plan || !planDe(c.company)) redirect("/inicio");
+  redirect(`/pagar/${await pagoRenovacion(c.company.id, plan.key, { name: c.user.name, company: c.company.name, email: c.user.email, phone: "" })}`);
+}
+export async function confirmarLlave(f: F) {
+  await adminCtx();
+  if (uuid(t(f, "id"))) await aprobar(t(f, "id"), "llave", null);
+  revalidatePath("/clientes");
+}
+export async function rechazarLlave(f: F) {
+  await adminCtx();
+  const p = await one<{ id: string; email: string; code: string }>("update payments set state='rechazado' where id=$1 and state='reportado' returning id,email,code", [t(f, "id")]);
+  if (p) await avisar(p.email, "No encontramos tu pago de Adjudica", "Revisa los datos de tu pago", `No vemos el dinero del pago ${p.code}. Revisa en tu app que haya salido y repórtalo de nuevo, o usa otra forma de pago.`, { href: `${appUrl()}/pagar/${p.id}`, label: "Volver al pago" });
+  revalidatePath("/clientes");
+}
+export async function guardarEpayco(_: Res, f: F): Promise<Res> {
+  await adminCtx();
+  const antes = await getSetting<any>("epayco"), custId = t(f, "custId", 40), pub = t(f, "pub", 200), pkey = t(f, "pkey", 200), priv = t(f, "priv", 200), test = f.get("test") === "on";
+  if (!custId || !pub || (!antes && (!pkey || !priv))) return { error: "Completa los cuatro datos de ePayco." };
+  try {
+    await tokenEpayco(pub, priv || decrypt(antes.priv));
+    await setSetting("epayco", { custId, pub, pkey: pkey ? encrypt(pkey) : antes.pkey, priv: priv ? encrypt(priv) : antes.priv, test });
+  } catch (e) { return fallo(e); }
+  revalidatePath("/", "layout");
+  return { ok: test ? "Llaves aceptadas. Estás en modo de pruebas: apágalo antes de cobrar." : "Llaves aceptadas. Ya puedes recibir pagos por ePayco." };
 }
 export async function guardarVentas(_: Res, f: F): Promise<Res> {
   await adminCtx();
-  const v: Ventas = { empresa: t(f, "empresa"), nit: t(f, "nit", 40), email: t(f, "email"), whatsapp: t(f, "whatsapp", 30).replace(/\D/g, ""), pagos: {} };
+  const v: Ventas = { empresa: t(f, "empresa"), nit: t(f, "nit", 40), email: t(f, "email"), whatsapp: t(f, "whatsapp", 30).replace(/\D/g, ""), llave: t(f, "llave", 90), titular: t(f, "titular", 120) };
   if (v.email && !EMAIL.test(v.email)) return { error: "Revisa el correo de ventas." };
+  if (!v.llave || !v.titular) return { error: "Escribe la llave y el nombre del titular." };
   if (v.whatsapp && v.whatsapp.length === 10) v.whatsapp = `57${v.whatsapp}`;
-  for (const p of PLANES) {
-    const u = t(f, `pago_${p.key}`);
-    if (u && !/^https:\/\//i.test(u)) return { error: `El enlace de pago del plan ${p.nombre} debe empezar por https://` };
-    if (u) v.pagos[p.key] = u;
-  }
   await setSetting("ventas", v);
   revalidatePath("/", "layout");
   return { ok: "Datos de venta guardados" };

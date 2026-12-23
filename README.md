@@ -59,6 +59,8 @@ Pruebas: `npm test`. No necesitan internet.
 
 - La portada (`/`) es la página de ventas; la plataforma empieza en `/inicio`.
 - Precios y límites: `src/lib/planes.ts`. Al cambiarlos ahí, cambian en la portada y en la plataforma.
-- En **Clientes** (solo administradores) están los interesados, la activación de cuentas, la fecha de pago de cada empresa, el WhatsApp y los enlaces de la pasarela.
-- El cobro no está conectado automáticamente: al recibir cada pago hay que mover la fecha. El acceso se pausa cuando pasan más de 3 días del vencimiento.
+- En **Clientes** (solo administradores) están los pagos, los interesados, las cuentas, los datos de venta, la llave Bre-B y las llaves de ePayco.
+- **ePayco**: los datos se escriben en **Clientes** y quedan cifrados con `APP_SECRET`. La confirmación llega a `/api/pagos/epayco`; se valida la firma y además se consulta el estado a ePayco antes de activar. `APP_URL` debe ser la dirección pública del sitio.
+- **Llave**: el cliente reporta el pago y un administrador lo confirma en **Clientes** cuando ve el dinero.
+- Cada pago suma un mes. No hay cobro automático: se envía un correo con el enlace de pago 5 días antes, 1 día antes y al vencer. El acceso se pausa cuando pasan más de 3 días.
 - Una empresa sin plan es propia de la plataforma y no tiene límites.

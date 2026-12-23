@@ -69,6 +69,12 @@ alter table companies add column if not exists paid_until text;
 create table if not exists leads(
   id uuid primary key default gen_random_uuid(), name text not null, company text not null, email text not null, phone text not null default '',
   plan text not null default '', message text not null default '', state text not null default 'nuevo', created_at timestamptz not null default now());
+create table if not exists payments(
+  id uuid primary key default gen_random_uuid(), code text not null unique, lead_id uuid references leads(id) on delete set null, company_id uuid references companies(id) on delete set null,
+  plan text not null, amount int not null, name text not null, company text not null, email text not null, phone text not null default '',
+  method text not null default '', state text not null default 'abierto', ref text, payer text not null default '', note text not null default '',
+  pending_user uuid references users(id) on delete set null, until text, created_at timestamptz not null default now(), paid_at timestamptz);
+create index if not exists payments_state on payments(state,created_at desc);
 create index if not exists hits_company on hits(company_id,state,found_at desc);
 create index if not exists bids_company on bids(company_id,stage);
 create index if not exists documents_company on documents(company_id,category);

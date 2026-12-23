@@ -20,6 +20,7 @@ const incluye = (p: Plan): [boolean, string][] => [
 ];
 const FAQ: [string, string][] = [
   ["¿Hay permanencia?", "No. Pagas cada mes y, si no renuevas, el acceso se pausa. No hay cláusulas ni cobros por retirarte."],
+  ["¿Cómo renuevo cada mes?", "Te enviamos un correo con el enlace de pago antes del vencimiento. No guardamos tu tarjeta ni hacemos cobros automáticos."],
   ["¿De dónde salen los procesos?", "De los datos abiertos del SECOP II que publica Colombia Compra Eficiente. Esa fuente puede ir unos días atrás de la plataforma oficial, así que en procesos de plazo muy corto conviene revisar también el SECOP II."],
   ["¿Adjudica presenta la oferta por mí?", "Prepara todo, pero la presentación se hace en el SECOP II con el usuario de tu empresa. Descargas el expediente ordenado y lo cargas allá."],
   ["¿Me garantizan ganar?", "No, y desconfía de quien lo prometa. La entidad decide según el pliego. Adjudica te ayuda a llegar a más procesos, a tiempo y con los documentos completos."],
@@ -29,7 +30,7 @@ const FAQ: [string, string][] = [
 
 export default async function Landing() {
   // La página de ventas debe abrir aunque la base de datos no responda.
-  const v = await getSetting<Ventas>("ventas").catch(() => undefined);
+  const [v, ep] = await Promise.all([getSetting<Ventas>("ventas"), getSetting("epayco")]).catch(() => []);
   const wa = v?.whatsapp ?? "";
   return <div className="lp">
     <header className="lp-hero"><nav className="lp-nav" aria-label="Principal"><Link href="/" className="brand"><Marca /></Link><div className="lp-links"><a href="#como">Cómo funciona</a><a href="#planes">Planes</a><a href="#preguntas">Preguntas</a></div><Link className="lp-in" href="/ingresar">Ingresar</Link></nav>
@@ -41,10 +42,10 @@ export default async function Landing() {
         <div className="lp-paso"><div><h3>Armas la oferta sin empezar de cero</h3><p>Tu logo, tus datos y los del proceso se escriben solos en cada documento. Lo que tengas vigente se enlaza a la lista de requisitos.</p><ul><li>Carta, certificaciones, consorcio, propuesta y más</li><li>Cotizador con IVA y valor en letras</li><li>Todo numerado en un ZIP para subir al SECOP II</li></ul></div><img src="/web/postulacion.webp" width={1366} height={860} alt="Lista de requisitos de una postulación" loading="lazy" /></div>
         <p className="lp-nota">Las pantallas muestran datos de ejemplo.</p></section>
       <section className="lp-movil"><div className="lp-w"><img src="/web/movil.webp" width={390} height={780} alt="Adjudica en un celular" loading="lazy" /><div><h2>Llévala como app en el celular</h2><p>Ábrela en el navegador, elige «Agregar a pantalla de inicio» y queda instalada con su ícono, en Android o iPhone. Revisa un cierre en una reunión o marca un requisito desde la calle: tu equipo lo ve al instante en el computador.</p></div></div></section>
-      <section className="lp-w lp-planes" id="planes"><h2>Un precio mensual que se paga fácil</h2><p>Sin contrato anual ni cobro por instalación. Precio final en pesos colombianos.</p>
+      <section className="lp-w lp-planes" id="planes"><h2>Un precio mensual que se paga fácil</h2><p>Sin contrato anual ni cobro por instalación. Precio final en pesos colombianos. Paga con {ep ? "tarjeta, PSE, efectivo, " : ""}Nequi o desde tu banco con llave Bre-B.</p>
         <div className="lp-pl">{PLANES.map((p) => <article key={p.key} className={p.destacado ? "des" : ""}><h3>{p.nombre}</h3><p className="para">{p.para}</p><p className="pre"><b>{money(p.precio)}</b> al mes</p><a className="lp-b" data-plan={p.key} href="#cuenta">Elegir {p.nombre}</a><ul>{incluye(p).map(([ok, t]) => <li key={t} className={ok ? "" : "no"}>{ok ? <Check size={18} aria-hidden /> : <Minus size={18} aria-hidden />}<span>{!ok && <span className="sr">No incluye: </span>}{t}</span></li>)}</ul></article>)}</div></section>
       <section className="lp-w lp-faq" id="preguntas"><h2>Preguntas frecuentes</h2><div>{FAQ.map(([q, a]) => <details key={q}><summary>{q}</summary><p>{a}</p></details>)}</div></section>
-      <section className="lp-cta" id="cuenta"><div className="lp-w"><div><h2>Empieza este mes</h2><p>Deja tus datos y activamos tu cuenta con el plan que elijas.</p>{wa && <a className="lp-b alt" href={`https://wa.me/${wa}?text=${encodeURIComponent("Hola, quiero información de Adjudica")}`}>Prefiero WhatsApp</a>}</div><Solicitud planes={PLANES.map((p) => ({ key: p.key, nombre: p.nombre, precio: money(p.precio) }))} pagos={v?.pagos ?? {}} whatsapp={wa} /></div></section>
+      <section className="lp-cta" id="cuenta"><div className="lp-w"><div><h2>Empieza este mes</h2><p>Deja tus datos, elige cómo pagar y crea tu cuenta.</p>{wa && <a className="lp-b alt" href={`https://wa.me/${wa}?text=${encodeURIComponent("Hola, quiero información de Adjudica")}`}>Prefiero WhatsApp</a>}</div><Solicitud planes={PLANES.map((p) => ({ key: p.key, nombre: p.nombre, precio: money(p.precio) }))} /></div></section>
     </main>
     <footer className="lp-w lp-foot"><span className="brand"><Marca /></span><p>Adjudica es un servicio privado e independiente. No tiene vínculo con Colombia Compra Eficiente ni con el SECOP.</p><nav aria-label="Legal"><Link href="/privacidad">Política de datos</Link>{v?.email && <a href={`mailto:${v.email}`}>{v.email}</a>}<Link href="/ingresar">Ingresar</Link></nav></footer>
   </div>;
