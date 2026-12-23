@@ -3,11 +3,13 @@ import { Suspense } from "react";
 import { Empty, Rank, Top } from "@/components/ui";
 import { ctx } from "@/lib/auth";
 import { date, money, moneyShort, num, today } from "@/lib/format";
+import { tieneMercado } from "@/lib/planes";
 import { DEPARTAMENTOS, mercado } from "@/lib/secop";
 export const metadata = { title: "Mercado" };
 export default async function P({ searchParams }: { searchParams: Promise<{ q?: string; depto?: string; proveedor?: string; anio?: string }> }) {
   const { company } = await ctx(), sp = await searchParams, hoy = Number(today().slice(0, 4));
   const f = { q: sp.q ?? (sp.proveedor ? "" : company.keywords[0] ?? ""), depto: DEPARTAMENTOS.includes(sp.depto ?? "") ? sp.depto! : "", proveedor: sp.proveedor ?? "", anio: Math.min(hoy, Math.max(2016, Number(sp.anio) || hoy)) };
+  if (!tieneMercado(company)) return <><Top title="Mercado" /><Empty title="Mercado está en el plan Profesional">Verás quién compra lo que vendes, quién lo vende hoy y por cuánto. Escríbenos para cambiar de plan.</Empty></>;
   return <><Top title="Mercado">Quién compra lo que vendes, quién lo vende hoy y por cuánto.</Top><div className="stack">
     <form className="panel grid-f" key={JSON.stringify(f)}><label className="field"><span>Producto o servicio</span><input name="q" defaultValue={f.q} placeholder="auditoría médica" /><small>Una sola frase por consulta.</small></label><label className="field"><span>Competidor</span><input name="proveedor" defaultValue={f.proveedor} placeholder="Nombre del proveedor" /></label><label className="field"><span>Departamento</span><select name="depto" defaultValue={f.depto}><option value="">Todo el país</option>{DEPARTAMENTOS.map((d) => <option key={d}>{d}</option>)}</select></label><label className="field"><span>Año</span><select name="anio" defaultValue={f.anio}>{Array.from({ length: 8 }, (_, i) => hoy - i).map((a) => <option key={a}>{a}</option>)}</select></label><div className="full"><button className="btn pri">Analizar mercado</button></div></form>
     {f.q || f.proveedor ? <Suspense key={JSON.stringify(f)} fallback={<div className="load"><i /><i /></div>}><Datos f={f} /></Suspense> : <Empty title="¿Qué vendes?">Escribe un producto, un servicio o el nombre de un competidor para ver los contratos firmados.</Empty>}</div></>;

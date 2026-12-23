@@ -54,3 +54,11 @@ Pruebas: `npm test`. No necesitan internet.
 - Cubre SECOP II. No incluye SECOP I ni la Tienda Virtual del Estado.
 - No presenta ofertas por ti: eso se hace en SECOP II con el usuario de la empresa.
 - Las plantillas son una base. Si el pliego trae formato propio, usa ese, y haz revisar los documentos legales antes de firmar.
+
+## Página de ventas y clientes
+
+- La portada (`/`) es la página de ventas; la plataforma empieza en `/inicio`.
+- Precios y límites: `src/lib/planes.ts`. Al cambiarlos ahí, cambian en la portada y en la plataforma.
+- En **Clientes** (solo administradores) están los interesados, la activación de cuentas, la fecha de pago de cada empresa, el WhatsApp y los enlaces de la pasarela.
+- El cobro no está conectado automáticamente: al recibir cada pago hay que mover la fecha. El acceso se pausa cuando pasan más de 3 días del vencimiento.
+- Una empresa sin plan es propia de la plataforma y no tiene límites.

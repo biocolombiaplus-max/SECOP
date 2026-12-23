@@ -1,10 +1,11 @@
 import { one, q } from "./db";
 import { countdown, date, daysUntil, moneyShort } from "./format";
+import { vencido } from "./planes";
 import { afinidad, type Criterios } from "./match";
 import { appUrl, esc, layout, sendMail } from "./mail";
 import { buscar, obtener, type Filtros, type Proceso } from "./secop";
 
-type Company = Criterios & { id: string; name: string; data: Record<string, string> };
+type Company = Criterios & { plan?: string | null; paid_until?: string | null; id: string; name: string; data: Record<string, string> };
 type Search = { id: string; company_id: string; name: string; filters: Filtros; frequency: string; recipients: string[]; last_mail_at: Date | null };
 
 export interface Resumen { busquedas: number; nuevas: number; correos: number; cambios: number; recordatorios: number; errores: string[] }
@@ -12,6 +13,9 @@ export interface Resumen { busquedas: number; nuevas: number; correos: number; c
 async function destinatarios(c: Company) {
   const propios = (c.data.correos_alertas || "").split(/[,;\s]+/).filter((x) => x.includes("@"));
   if (propios.length) return propios;
+  // Los avisos de un cliente llegan a su equipo, no a los administradores de la plataforma.
+  const equipo = await q<{ email: string }>("select u.email from users u join company_members m on m.user_id=u.id where u.active and m.company_id=$1", [c.id]);
+  if (equipo.length) return equipo.map((u) => u.email);
   return (await q<{ email: string }>("select email from users where active and role='admin'")).map((u) => u.email);
 }
 
@@ -125,8 +129,9 @@ export async function correrTodo(): Promise<Resumen> {
   try {
     const companies = new Map((await q<Company>("select * from companies")).map((c) => [c.id, c]));
     for (const s of await q<Search>("select * from searches where frequency<>'pausada' order by last_run_at nulls first")) {
-      r.busquedas++;
       const c = companies.get(s.company_id)!;
+      if (vencido(c)) continue;
+      r.busquedas++;
       if (!s.recipients.length) s.recipients = await destinatarios(c);
       try {
         r.nuevas += await correrBusqueda(s, c);
@@ -142,9 +147,10 @@ export async function correrTodo(): Promise<Resumen> {
     await recordatorios(r, porEmpresa, claves);
     for (const [cid, partes] of porEmpresa) {
       const c = companies.get(cid)!;
+      if (vencido(c)) continue;
       try {
         await sendMail(await destinatarios(c), `${partes.length === 1 ? "1 aviso" : `${partes.length} avisos`} de tus procesos: ${c.name}`,
-          layout("Tus procesos necesitan atención", `Novedades de ${c.name}.`, partes.join(""), { href: appUrl(), label: "Abrir Adjudica" }));
+          layout("Tus procesos necesitan atención", `Novedades de ${c.name}.`, partes.join(""), { href: `${appUrl()}/inicio`, label: "Abrir Adjudica" }));
         r.correos++;
       } catch (e) {
         // Si el correo falla, el recordatorio se vuelve a intentar en la próxima revisión.

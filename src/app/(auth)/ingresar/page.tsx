@@ -5,7 +5,7 @@ import { session } from "@/lib/auth";
 import { one } from "@/lib/db";
 export const metadata = { title: "Ingresar" };
 export default async function P() {
-  if (await session()) redirect("/");
+  if (await session()) redirect("/inicio");
   if (!(await one("select 1 from users limit 1"))) redirect("/configurar");
   return <div className="box-f"><h2 style={{ fontSize: 26 }}>Ingresa a tu cuenta</h2><Form action={ingresar} submit="Ingresar" btn="btn pri wide">
     <label className="field"><span>Correo</span><input name="email" type="email" autoComplete="username" required /></label>

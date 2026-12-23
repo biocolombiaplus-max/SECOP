@@ -10,9 +10,10 @@ import { PLANTILLAS, requisitos } from "./docs/templates";
 import { CAMPOS, rellenar, totales, valores, type BidRow, type Exp, type Linea } from "./docs/vars";
 import { parseDecimal, parseMoney, splitList, today } from "./format";
 import { INDICADORES } from "./match";
-import { layout, sendMail, smtp, type Smtp } from "./mail";
+import { appUrl, layout, sendMail, smtp, type Smtp } from "./mail";
 import { DEPARTAMENTOS, codigoUnspsc, filtrosDeParams, obtener, type Proceso } from "./secop";
 import { ETAPAS } from "./etapas";
+import { PLANES, limite, planDe, type Ventas } from "./planes";
 
 export interface Res { ok?: string; error?: string }
 type F = FormData;
@@ -35,7 +36,7 @@ export async function configurar(_: Res, f: F): Promise<Res> {
   if (!u) return { error: "La plataforma ya está configurada." };
   await q("insert into companies(name,nit,data) values($1,$2,$3::jsonb)", [t(f, "empresa"), t(f, "nit", 30), JSON.stringify({ rep_cargo: "Representante legal" })]);
   await startSession(u.id);
-  redirect("/");
+  redirect("/inicio");
 }
 export async function ingresar(_: Res, f: F): Promise<Res> {
   const email = t(f, "email").toLowerCase();
@@ -50,14 +51,14 @@ export async function ingresar(_: Res, f: F): Promise<Res> {
   }
   await q("delete from login_attempts where key=$1", [key]);
   await startSession(u.id);
-  redirect("/");
+  redirect("/inicio");
 }
 export async function salir() { await endSession(); redirect("/ingresar"); }
 export async function cambiarEmpresa(f: F) {
   const c = await ctx(), id = t(f, "id");
   if (c.companies.some((x) => x.id === id)) await q("update sessions set company_id=$1 where token_hash=$2", [id, (await session())!.token_hash]);
   revalidatePath("/", "layout");
-  redirect("/");
+  redirect("/inicio");
 }
 
 // ---------- Empresa ----------
@@ -136,7 +137,11 @@ export async function guardarAlerta(_: Res, f: F): Promise<Res> {
   if (malos.length) return { error: `Revisa estos correos: ${malos.join(", ")}` };
   const freq = ["siempre", "diaria", "pausada"].includes(t(f, "frequency")) ? t(f, "frequency") : "siempre";
   if (id) await q("update searches set name=$3,filters=$4::jsonb,frequency=$5,recipients=$6::text[] where id=$1 and company_id=$2", [id, c.company.id, name, JSON.stringify(filters), freq, recipients]);
-  else await q("insert into searches(company_id,name,filters,frequency,recipients) values($1,$2,$3::jsonb,$4,$5::text[])", [c.company.id, name, JSON.stringify(filters), freq, recipients]);
+  else {
+    const max = limite(c.company, "alertas"), hay = (await one<{ c: number }>("select count(*)::int c from searches where company_id=$1", [c.company.id]))!.c;
+    if (hay >= max) return { error: `Tu plan ${planDe(c.company)!.nombre} incluye ${max} alertas. Borra una o cambia de plan para crear más.` };
+    await q("insert into searches(company_id,name,filters,frequency,recipients) values($1,$2,$3::jsonb,$4,$5::text[])", [c.company.id, name, JSON.stringify(filters), freq, recipients]);
+  }
   redirect("/alertas");
 }
 export async function borrarAlerta(f: F) {
@@ -194,6 +199,8 @@ export async function postular(_: Res, f: F): Promise<Res> {
     else {
       const p = (await obtener([pid]))[0] ?? (await one<{ data: Proceso }>("select data from hits where company_id=$1 and process_id=$2", [c.company.id, pid]))?.data;
       if (!p) return { error: "No encontramos este proceso en el SECOP." };
+      const max = limite(c.company, "postulaciones"), hay = (await one<{ c: number }>("select count(*)::int c from bids where company_id=$1 and stage in ('analisis','preparando','presentada','evaluacion')", [c.company.id]))!.c;
+      if (hay >= max) return { error: `Tu plan ${planDe(c.company)!.nombre} incluye ${max} postulaciones activas a la vez. Cierra una o cambia de plan.` };
       id = (await one<{ id: string }>(`insert into bids(company_id,process_id,data,deadline,responsible) values($1,$2,$3::jsonb,$4,$5)
         on conflict(company_id,process_id) do update set updated_at=now() returning id`, [c.company.id, pid, JSON.stringify(p), p.cierre, c.user.id]))!.id;
       let i = 0;
@@ -432,4 +439,76 @@ export async function cambiarClave(_: Res, f: F): Promise<Res> {
   await q("update users set password_hash=$2 where id=$1", [id, await hashPassword(nueva)]);
   await q("delete from sessions where user_id=$1 and token_hash<>$2", [id, (await session())!.token_hash]);
   return { ok: "Contraseña cambiada" };
+}
+
+// ---------- Ventas ----------
+export async function solicitarPlan(_: Res, f: F): Promise<Res> {
+  if (t(f, "sitio")) return { ok: "Recibido" }; // campo trampa para robots
+  const name = t(f, "name", 120), company = t(f, "company", 160), email = t(f, "email", 160).toLowerCase(), phone = t(f, "phone", 40);
+  const plan = PLANES.find((p) => p.key === t(f, "plan"))?.key ?? "";
+  if (!name || !company) return { error: "Escribe tu nombre y el de tu empresa." };
+  if (!EMAIL.test(email)) return { error: "Revisa el correo: no parece válido." };
+  if (phone.replace(/\D/g, "").length < 7) return { error: "Revisa el celular: le faltan números." };
+  if (!f.get("datos")) return { error: "Necesitamos tu autorización para usar estos datos y contactarte." };
+  try {
+    const key = `lead|${((await headers()).get("x-forwarded-for") ?? "").split(",")[0].trim()}`;
+    if ((await one<{ c: number }>("select count(*)::int c from login_attempts where key=$1 and at>now()-interval '1 hour'", [key]))!.c >= 5) return { error: "Ya recibimos varias solicitudes desde tu conexión. Intenta más tarde." };
+    await q("insert into login_attempts(key) values($1)", [key]);
+    await q("insert into leads(name,company,email,phone,plan,message) values($1,$2,$3,$4,$5,$6)", [name, company, email, phone, plan, t(f, "message", 1500)]);
+  } catch (e) {
+    console.error("[ventas]", e);
+    return { error: "No pudimos guardar tu solicitud. Intenta de nuevo en unos minutos." };
+  }
+  // La solicitud ya quedó guardada: si el correo falla, se ve igual en Clientes.
+  try {
+    const v = await getSetting<Ventas>("ventas"), to = v?.email ? [v.email] : (await q<{ email: string }>("select email from users where active and role='admin'")).map((u) => u.email);
+    await sendMail(to, `Nuevo interesado: ${company}`, layout("Alguien quiere contratar Adjudica", `${name}, de ${company}. Plan: ${PLANES.find((p) => p.key === plan)?.nombre ?? "sin elegir"}. Correo: ${email}. Celular: ${phone}. ${t(f, "message", 1500)}`, "", { href: `${appUrl()}/clientes`, label: "Ver interesados" }));
+  } catch (e) { console.error("[ventas] correo", e instanceof Error ? e.message : e); }
+  return { ok: plan };
+}
+export async function guardarVentas(_: Res, f: F): Promise<Res> {
+  await adminCtx();
+  const v: Ventas = { empresa: t(f, "empresa"), nit: t(f, "nit", 40), email: t(f, "email"), whatsapp: t(f, "whatsapp", 30).replace(/\D/g, ""), pagos: {} };
+  if (v.email && !EMAIL.test(v.email)) return { error: "Revisa el correo de ventas." };
+  if (v.whatsapp && v.whatsapp.length === 10) v.whatsapp = `57${v.whatsapp}`;
+  for (const p of PLANES) {
+    const u = t(f, `pago_${p.key}`);
+    if (u && !/^https:\/\//i.test(u)) return { error: `El enlace de pago del plan ${p.nombre} debe empezar por https://` };
+    if (u) v.pagos[p.key] = u;
+  }
+  await setSetting("ventas", v);
+  revalidatePath("/", "layout");
+  return { ok: "Datos de venta guardados" };
+}
+export async function atenderLead(f: F) {
+  await adminCtx();
+  await q("update leads set state=case when state='nuevo' then 'atendido' else 'nuevo' end where id=$1", [t(f, "id")]);
+  revalidatePath("/clientes");
+}
+const FECHA = /^\d{4}-\d{2}-\d{2}$/;
+export async function crearCliente(_: Res, f: F): Promise<Res> {
+  await adminCtx();
+  const company = t(f, "company"), name = t(f, "name"), email = t(f, "email").toLowerCase(), pass = String(f.get("password") ?? ""), plan = PLANES.find((p) => p.key === t(f, "plan")), hasta = t(f, "paid_until", 10);
+  if (!company || !name || !EMAIL.test(email)) return { error: "Completa empresa, nombre y un correo válido." };
+  if (!plan || !FECHA.test(hasta)) return { error: "Elige el plan y hasta cuándo está pago." };
+  // Un cliente con plan Agencia ya tiene cuenta: solo se le agrega la empresa.
+  const ya = await one<{ id: string; role: string; n: number }>("select u.id,u.role,(select count(*)::int from company_members m where m.user_id=u.id) n from users u where email=$1", [email]);
+  if (ya?.role === "admin") return { error: "Ese correo es de un administrador de la plataforma." };
+  if (ya && ya.n >= plan.empresas) return { error: `Esa cuenta ya tiene ${ya.n} ${ya.n === 1 ? "empresa" : "empresas"}, el máximo del plan ${plan.nombre}.` };
+  if (!ya && pass.length < 10) return { error: "La contraseña debe tener al menos 10 caracteres." };
+  const u = ya ?? (await one<{ id: string }>("insert into users(name,email,password_hash,role) values($1,$2,$3,'miembro') returning id", [name, email, await hashPassword(pass)]))!;
+  const e = (await one<{ id: string }>("insert into companies(name,nit,data,plan,paid_until) values($1,$2,$3::jsonb,$4,$5) returning id", [company, t(f, "nit", 30), JSON.stringify({ rep_cargo: "Representante legal", correos_alertas: email }), plan.key, hasta]))!;
+  await q("insert into company_members(company_id,user_id) values($1,$2)", [e.id, u.id]);
+  if (uuid(t(f, "lead"))) await q("update leads set state='atendido' where id=$1", [t(f, "lead")]);
+  revalidatePath("/clientes");
+  if (ya) return { ok: `Empresa agregada a la cuenta de ${email}.` };
+  return { ok: `Cliente activo. Envíale a ${email} la dirección del sitio y su contraseña temporal.` };
+}
+export async function cambiarPlan(_: Res, f: F): Promise<Res> {
+  await adminCtx();
+  const plan = PLANES.find((p) => p.key === t(f, "plan"))?.key ?? null, hasta = t(f, "paid_until", 10);
+  if (plan && !FECHA.test(hasta)) return { error: "Elige hasta cuándo está pago." };
+  await q("update companies set plan=$2,paid_until=$3 where id=$1", [t(f, "id"), plan, plan ? hasta : null]);
+  revalidatePath("/clientes");
+  return { ok: "Plan actualizado" };
 }

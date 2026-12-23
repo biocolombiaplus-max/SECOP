@@ -1,27 +1,27 @@
 "use client";
 import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
-import { Bell, Building2, CalendarDays, FileText, FolderOpen, Home, KanbanSquare, LineChart, Menu, Search, Settings, Sparkles, Upload, X } from "lucide-react";
+import { Bell, Building2, CalendarDays, FileText, FolderOpen, Home, KanbanSquare, LineChart, Menu, Search, Settings, Sparkles, Upload, Users, X } from "lucide-react";
 import { useActionState, useEffect, useRef, useState, useTransition } from "react";
 import { useFormStatus } from "react-dom";
 import { registrarDoc, type NuevoDoc, type Res } from "@/lib/actions";
 
 type Accion = (p: Res, f: FormData) => Promise<Res>;
 
-export function Sidebar({ brand, foot, nuevas }: { brand: React.ReactNode; foot: React.ReactNode; nuevas: number }) {
+export function Sidebar({ brand, foot, nuevas, admin }: { brand: React.ReactNode; foot: React.ReactNode; nuevas: number; admin: boolean }) {
   const path = usePathname(), [open, setOpen] = useState(false);
   useEffect(() => setOpen(false), [path]);
-  const items = [
-    ["/", "Inicio", Home], ["/buscar", "Buscar procesos", Search], ["/oportunidades", "Oportunidades", Sparkles], ["/alertas", "Alertas", Bell],
+  const items: [string, string, typeof Home][] = [
+    ["/inicio", "Inicio", Home], ["/buscar", "Buscar procesos", Search], ["/oportunidades", "Oportunidades", Sparkles], ["/alertas", "Alertas", Bell],
     ["/postulaciones", "Postulaciones", KanbanSquare], ["/agenda", "Agenda", CalendarDays], ["/documentos", "Documentos", FolderOpen],
-    ["/generador", "Generar documentos", FileText], ["/mercado", "Mercado", LineChart], ["/empresa", "Mi empresa", Building2], ["/ajustes", "Ajustes", Settings],
-  ] as const;
+    ["/generador", "Generar documentos", FileText], ["/mercado", "Mercado", LineChart], ["/empresa", "Mi empresa", Building2], ...(admin ? [["/clientes", "Clientes", Users] as [string, string, typeof Home]] : []), ["/ajustes", "Ajustes", Settings],
+  ];
   return (
     <aside className={`side ${open ? "open" : ""}`}>
       <div className="side-h">{brand}<button className="btn quiet icon menu-b" aria-expanded={open} aria-label="Menú" onClick={() => setOpen(!open)}>{open ? <X size={20} /> : <Menu size={20} />}</button></div>
       <nav className="nav" aria-label="Principal">
         {items.map(([href, label, I]) => {
-          const on = href === "/" ? path === "/" : path.startsWith(href) || (href === "/buscar" && path.startsWith("/proceso"));
+          const on = path.startsWith(href) || (href === "/buscar" && path.startsWith("/proceso"));
           return <Link key={href} href={href} aria-current={on ? "page" : undefined}><I size={18} strokeWidth={1.9} />{label}{href === "/oportunidades" && nuevas > 0 && <span className="count num">{nuevas > 999 ? "999+" : nuevas}</span>}</Link>;
         })}
       </nav>

@@ -4,6 +4,7 @@ import { cache } from "react";
 import { newToken, sha256 } from "./crypto";
 import { one, q } from "./db";
 import type { CompanyRow } from "./docs/vars";
+import { vencido } from "./planes";
 
 export interface User { id: string; name: string; email: string; role: "admin" | "miembro" }
 export interface Ctx { user: User; company: CompanyRow; companies: { id: string; name: string }[] }
@@ -46,10 +47,11 @@ export const maybeCtx = cache(async (): Promise<Ctx | null> => {
 export async function ctx(): Promise<Ctx> {
   const c = await maybeCtx();
   if (!c) redirect((await session()) ? "/sin-empresa" : "/ingresar");
+  if (c.user.role !== "admin" && vencido(c.company)) redirect("/plan-vencido");
   return c;
 }
 export async function adminCtx(): Promise<Ctx> {
   const c = await ctx();
-  if (c.user.role !== "admin") redirect("/");
+  if (c.user.role !== "admin") redirect("/inicio");
   return c;
 }

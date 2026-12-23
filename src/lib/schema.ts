@@ -64,6 +64,11 @@ create table if not exists bid_events(
 create table if not exists settings(key text primary key, value jsonb not null);
 create table if not exists sent_reminders(key text primary key, at timestamptz not null default now());
 create table if not exists locks(name text primary key, at timestamptz not null);
+alter table companies add column if not exists plan text;
+alter table companies add column if not exists paid_until text;
+create table if not exists leads(
+  id uuid primary key default gen_random_uuid(), name text not null, company text not null, email text not null, phone text not null default '',
+  plan text not null default '', message text not null default '', state text not null default 'nuevo', created_at timestamptz not null default now());
 create index if not exists hits_company on hits(company_id,state,found_at desc);
 create index if not exists bids_company on bids(company_id,stage);
 create index if not exists documents_company on documents(company_id,category);
