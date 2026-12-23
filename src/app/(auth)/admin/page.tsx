@@ -15,5 +15,5 @@ export default async function P() {
     <Form action={ingresar} submit="Entrar al panel" btn="btn pri wide"><input type="hidden" name="panel" value="1" />
       <label className="field"><span>Correo</span><input name="email" type="email" autoComplete="username" required /></label>
       <label className="field"><span>Contraseña</span><input name="password" type="password" autoComplete="current-password" required /></label></Form>
-    <p className="small mute">¿Eres cliente? <Link href="/ingresar">Ingresa a tu cuenta</Link></p></div>;
+    <p className="small mute"><Link href="/recuperar">Olvidé mi contraseña</Link> · <Link href="/admin/recuperar">No recuerdo mi correo</Link></p><p className="small mute">¿Eres cliente? <Link href="/ingresar">Ingresa a tu cuenta</Link></p></div>;
 }

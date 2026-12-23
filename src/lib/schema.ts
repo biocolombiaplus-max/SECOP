@@ -16,6 +16,7 @@ create table if not exists sessions(
   company_id uuid references companies(id) on delete set null, expires_at timestamptz not null);
 create table if not exists login_attempts(key text not null, at timestamptz not null default now());
 create index if not exists login_attempts_key on login_attempts(key,at);
+create table if not exists password_resets(token_hash text primary key, user_id uuid not null references users(id) on delete cascade, expires_at timestamptz not null);
 create table if not exists experiences(
   id uuid primary key default gen_random_uuid(), company_id uuid not null references companies(id) on delete cascade,
   client text not null, contract_no text not null default '', object text not null, value double precision not null default 0,

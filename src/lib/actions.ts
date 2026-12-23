@@ -2,9 +2,10 @@
 import { revalidatePath } from "next/cache";
 import { headers } from "next/headers";
 import { redirect } from "next/navigation";
+import { after } from "next/server";
 import { adminCtx, ctx, endSession, maybeCtx, session, startSession, type Ctx } from "./auth";
 import { correrBusqueda, correoAlerta, correrTodo } from "./alerts";
-import { checkPassword, decrypt, encrypt, hashPassword, safeEqual } from "./crypto";
+import { checkPassword, decrypt, encrypt, hashPassword, newToken, safeEqual, sha256 } from "./crypto";
 import { getSetting, one, q, setSetting } from "./db";
 import { PLANTILLAS, requisitos } from "./docs/templates";
 import { CAMPOS, rellenar, totales, valores, type BidRow, type Exp, type Linea } from "./docs/vars";
@@ -53,6 +54,57 @@ export async function ingresar(_: Res, f: F): Promise<Res> {
   await q("delete from login_attempts where key=$1", [key]);
   await startSession(u.id);
   redirect(f.get("panel") && u.role === "admin" ? "/clientes" : "/inicio");
+}
+/** Anota un intento y dice si ya pasó el límite de 15 minutos. */
+async function excede(key: string, max: number) {
+  await q("insert into login_attempts(key) values($1)", [key]);
+  return (await one<{ c: number }>("select count(*)::int c from login_attempts where key=$1 and at>now()-interval '15 minutes'", [key]))!.c > max;
+}
+const ipDe = async () => ((await headers()).get("x-forwarded-for") ?? "").split(",")[0].trim();
+async function ponerClave(id: string, pass: string) {
+  await q("update users set password_hash=$2 where id=$1", [id, await hashPassword(pass)]);
+  // Quien tuviera una sesión abierta o un enlace viejo queda por fuera.
+  await q("delete from sessions where user_id=$1", [id]);
+  await q("delete from password_resets where user_id=$1", [id]);
+}
+export async function pedirRecuperacion(_: Res, f: F): Promise<Res> {
+  const email = t(f, "email").toLowerCase();
+  if (!EMAIL.test(email)) return { error: "Revisa el correo: no parece válido." };
+  if (await excede(`rec-ip|${await ipDe()}`, 10) || await excede(`rec|${email}`, 3)) return { error: "Demasiados intentos. Espera 15 minutos." };
+  if (!(await smtp())) return { error: "El sistema aún no puede enviar correos. Escríbele a quien te dio el acceso." };
+  // Se envía después de responder: ni el texto ni la demora revelan si la cuenta existe.
+  after(async () => {
+    const u = await one<{ id: string }>("select id from users where email=$1 and active", [email]);
+    if (!u) return;
+    const token = newToken();
+    await q("delete from password_resets where expires_at<now()");
+    await q("insert into password_resets(token_hash,user_id,expires_at) values($1,$2,now()+interval '30 minutes')", [sha256(token), u.id]);
+    try { await sendMail([email], "Crea tu contraseña nueva", layout("Crea tu contraseña nueva", "Pediste recuperar tu acceso. El enlace sirve una sola vez, durante 30 minutos. Si no fuiste tú, ignora este correo.", "", { href: `${appUrl()}/recuperar/${token}`, label: "Crear contraseña" })); }
+    catch (e) { console.error("[recuperar]", e instanceof Error ? e.message : e); }
+  });
+  return { ok: "Si ese correo tiene cuenta, el enlace llega en unos minutos. Revisa también Spam." };
+}
+export async function nuevaClave(_: Res, f: F): Promise<Res> {
+  const pass = String(f.get("password") ?? "");
+  if (pass.length < 10) return { error: "La contraseña debe tener al menos 10 caracteres." };
+  const r = await one<{ user_id: string }>("delete from password_resets r using users u where r.token_hash=$1 and r.expires_at>now() and u.id=r.user_id and u.active returning r.user_id", [sha256(t(f, "token"))]);
+  if (!r) return { error: "Este enlace ya no sirve. Pide otro." };
+  await ponerClave(r.user_id, pass);
+  await startSession(r.user_id);
+  redirect("/inicio");
+}
+/** Recuperación del dueño: prueba que controla el servidor con SETUP_KEY. */
+export async function recuperarAdmin(_: Res, f: F): Promise<Res> {
+  const clave = process.env.SETUP_KEY ?? "", pass = String(f.get("password") ?? "");
+  if (clave.length < 20) return { error: "Falta la variable SETUP_KEY en el servidor." };
+  if (await excede(`rec-adm|${await ipDe()}`, 5)) return { error: "Demasiados intentos. Espera 15 minutos." };
+  if (!safeEqual(clave, t(f, "clave"))) return { error: "La clave de instalación no coincide." };
+  if (pass.length < 10) return { error: "La contraseña debe tener al menos 10 caracteres." };
+  const u = await one<{ id: string; email: string }>("select id,email from users where role='admin' and active order by created_at limit 1");
+  if (!u) return { error: "No hay una cuenta de administrador activa." };
+  await ponerClave(u.id, pass);
+  await q("delete from login_attempts where key like $1", [`${u.email}|%`]);
+  return { ok: `Listo. Entra al panel con el correo ${u.email} y tu contraseña nueva.` };
 }
 export async function salir() { await endSession(); redirect("/ingresar"); }
 export async function cambiarEmpresa(f: F) {
