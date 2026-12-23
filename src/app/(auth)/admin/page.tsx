@@ -11,7 +11,7 @@ export default async function P() {
   if (s) redirect(s.role === "admin" ? "/clientes" : "/inicio");
   if (!(await one("select 1 from users limit 1"))) redirect("/configurar");
   return <div className="box-f"><span className="adm-ico"><ShieldCheck size={28} aria-hidden /></span>
-    <div><h2 style={{ fontSize: 26 }}>Panel administrativo</h2><p className="mute" style={{ marginTop: 6 }}>Clientes, pagos, planes y configuración de Adjudica.</p></div>
+    <div><h2 style={{ fontSize: 26 }}>Panel administrativo</h2><p className="mute" style={{ marginTop: 6 }}>Clientes, pagos, planes y configuración de BIOadjudica.</p></div>
     <Form action={ingresar} submit="Entrar al panel" btn="btn pri wide"><input type="hidden" name="panel" value="1" />
       <label className="field"><span>Correo</span><input name="email" type="email" autoComplete="username" required /></label>
       <label className="field"><span>Contraseña</span><input name="password" type="password" autoComplete="current-password" required /></label></Form>

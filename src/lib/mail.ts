@@ -18,7 +18,7 @@ export async function sendMail(to: string[], subject: string, html: string) {
     host: c.host, port: c.port, secure: c.port === 465, auth: c.user ? { user: c.user, pass: c.pass } : undefined,
     connectionTimeout: 10000, greetingTimeout: 10000, socketTimeout: 20000,
   });
-  await t.sendMail({ from: { name: "Adjudica", address: c.from || c.user }, to, subject, html });
+  await t.sendMail({ from: { name: "BIOadjudica", address: c.from || c.user }, to, subject, html });
 }
 export const esc = (s: unknown) =>
   String(s ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[c]!);
@@ -30,7 +30,7 @@ export function layout(title: string, intro: string, body: string, cta?: { href:
   return `<!doctype html><html lang="es"><body style="margin:0;background:#f1f3f9;font-family:Segoe UI,Helvetica,Arial,sans-serif;color:#11162b">
 <table role="presentation" width="100%" cellpadding="0" cellspacing="0"><tr><td align="center" style="padding:28px 12px">
 <table role="presentation" width="600" style="max-width:600px;width:100%" cellpadding="0" cellspacing="0">
-<tr><td style="background:#11162b;color:#fff;padding:18px 28px;border-radius:14px 14px 0 0;font-size:18px;font-weight:700">Adjudica</td></tr>
+<tr><td style="background:#11162b;color:#fff;padding:18px 28px;border-radius:14px 14px 0 0;font-size:18px;font-weight:800">BIO<span style="color:#ffa52b">adjudica</span></td></tr>
 <tr><td style="background:#fff;padding:28px;border-radius:0 0 14px 14px">
 <h1 style="font-size:22px;line-height:1.3;margin:0 0 8px">${esc(title)}</h1><p style="margin:0 0 20px;color:#545b75;line-height:1.5">${esc(intro)}</p>
 ${body}${cta ? `<p style="margin:24px 0 0"><a href="${esc(cta.href)}" style="background:#2f45f5;color:#fff;text-decoration:none;padding:12px 20px;border-radius:9px;font-weight:600;display:inline-block">${esc(cta.label)}</a></p>` : ""}

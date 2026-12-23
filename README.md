@@ -1,4 +1,4 @@
-# Adjudica
+# BIOadjudica
 
 Plataforma para encontrar, preparar y controlar licitaciones del SECOP II.
 

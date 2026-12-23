@@ -1,6 +1,6 @@
 :root {
   --bg: #f1f3f9; --panel: #fff; --sunk: #f6f7fc; --ink: #11162b; --ink2: #444c69; --mute: #666e8c; --line: #dfe3ef; --line2: #c6ccdf;
-  --brand: #2f45f5; --brand-ink: #2436d1; --brand-soft: #e7eaff; --on-brand: #fff;
+  --marca: #7b1fa2; --brand: #2f45f5; --brand-ink: #2436d1; --brand-soft: #e7eaff; --on-brand: #fff;
   --hot: #bd2f27; --hot-soft: #fdeae7; --warm: #8f5300; --warm-soft: #fdf0d9; --calm: #0b6e4e; --calm-soft: #ddf4ea;
   --shadow: 0 1px 2px #11162b0d, 0 10px 30px -18px #11162b40;
   --display: "Bricolage Grotesque Variable", "Onest Variable", system-ui, sans-serif;
@@ -9,7 +9,7 @@
 @media (prefers-color-scheme: dark) {
   :root {
     --bg: #0c1020; --panel: #151a2e; --sunk: #101528; --ink: #eef0fa; --ink2: #bfc5dc; --mute: #949bb8; --line: #262d47; --line2: #3b4464;
-    --brand: #6f80ff; --brand-ink: #9eaaff; --brand-soft: #222a5c; --on-brand: #0a0e20;
+    --marca: #ffa52b; --brand: #6f80ff; --brand-ink: #9eaaff; --brand-soft: #222a5c; --on-brand: #0a0e20;
     --hot: #ff9187; --hot-soft: #43201f; --warm: #f4bd66; --warm-soft: #3c2c12; --calm: #63d9ac; --calm-soft: #11382c;
     --shadow: none; color-scheme: dark;
   }
@@ -32,6 +32,7 @@ svg { flex: none; }
 .side { position: sticky; top: 0; height: 100dvh; padding: 20px 14px; display: flex; flex-direction: column; gap: 20px; overflow-y: auto; border-right: 1px solid var(--line); }
 .brand { display: flex; align-items: center; gap: 10px; font: 700 20px/1 var(--display); letter-spacing: -.02em; color: var(--ink); padding: 0 8px; }
 .brand:hover { text-decoration: none; }
+.marca-i { display: grid; place-items: center; width: 38px; height: 38px; border-radius: 11px; background: #fff; border: 1px solid var(--line); flex: none; } .marca-i img { display: block; width: 30px; height: auto; } .marca-t { font-weight: 800; } .marca-t i { font-style: normal; font-weight: 650; color: var(--marca); } .auth-l, .lp-nav, .pg > header { --marca: #ffa52b; }
 .nav { display: grid; gap: 2px; }
 .nav a { display: flex; align-items: center; gap: 11px; padding: 9px 10px; border-radius: 9px; color: var(--ink2); font-weight: 500; }
 .nav a:hover { background: color-mix(in srgb, var(--ink) 6%, transparent); text-decoration: none; }

@@ -515,7 +515,7 @@ export async function solicitarPlan(_: Res, f: F): Promise<Res> {
     console.error("[ventas]", e);
     return { error: "No pudimos guardar tu solicitud. Intenta de nuevo en unos minutos." };
   }
-  await avisar("ventas", `Nuevo interesado: ${company}`, "Alguien quiere contratar Adjudica", `${name}, de ${company}. Plan: ${plan.nombre}. Correo: ${email}. Celular: ${phone}. ${t(f, "message", 1500)}`, { href: `${appUrl()}/clientes`, label: "Ver interesados" });
+  await avisar("ventas", `Nuevo interesado: ${company}`, "Alguien quiere contratar BIOadjudica", `${name}, de ${company}. Plan: ${plan.nombre}. Correo: ${email}. Celular: ${phone}. ${t(f, "message", 1500)}`, { href: `${appUrl()}/clientes`, label: "Ver interesados" });
   redirect(`/pagar/${id}`);
 }
 // ---------- Pagos ----------
@@ -566,7 +566,7 @@ export async function confirmarLlave(f: F) {
 export async function rechazarLlave(f: F) {
   await adminCtx();
   const p = await one<{ id: string; email: string; code: string }>("update payments set state='rechazado' where id=$1 and state='reportado' returning id,email,code", [t(f, "id")]);
-  if (p) await avisar(p.email, "No encontramos tu pago de Adjudica", "Revisa los datos de tu pago", `No vemos el dinero del pago ${p.code}. Revisa en tu app que haya salido y repórtalo de nuevo, o usa otra forma de pago.`, { href: `${appUrl()}/pagar/${p.id}`, label: "Volver al pago" });
+  if (p) await avisar(p.email, "No encontramos tu pago de BIOadjudica", "Revisa los datos de tu pago", `No vemos el dinero del pago ${p.code}. Revisa en tu app que haya salido y repórtalo de nuevo, o usa otra forma de pago.`, { href: `${appUrl()}/pagar/${p.id}`, label: "Volver al pago" });
   revalidatePath("/clientes");
 }
 export async function guardarEpayco(_: Res, f: F): Promise<Res> {

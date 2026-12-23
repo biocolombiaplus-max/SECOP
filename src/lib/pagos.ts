@@ -105,8 +105,8 @@ export async function aprobar(id: string, metodo: string, ref: string | null): P
   if (p.lead_id) await q("update leads set state='atendido' where id=$1", [p.lead_id]);
   const f = (await pago(id))!, plan = PLANES.find((x) => x.key === p.plan)!.nombre;
   await Promise.all([
-    hasta && avisar(p.email, f.pending_user ? "Tu cuenta de Adjudica está lista" : "Recibimos tu pago de Adjudica", f.pending_user ? "Crea tu contraseña y entra" : "Tu plan está al día",
-      `Recibimos ${money(p.amount)} por el plan ${plan}, referencia ${p.code}. Está activo hasta el ${date(hasta)}.`, f.pending_user ? { href: `${appUrl()}/pagar/${id}`, label: "Crear mi contraseña" } : { href: `${appUrl()}/ingresar`, label: "Entrar a Adjudica" }),
+    hasta && avisar(p.email, f.pending_user ? "Tu cuenta de BIOadjudica está lista" : "Recibimos tu pago de BIOadjudica", f.pending_user ? "Crea tu contraseña y entra" : "Tu plan está al día",
+      `Recibimos ${money(p.amount)} por el plan ${plan}, referencia ${p.code}. Está activo hasta el ${date(hasta)}.`, f.pending_user ? { href: `${appUrl()}/pagar/${id}`, label: "Crear mi contraseña" } : { href: `${appUrl()}/ingresar`, label: "Entrar a BIOadjudica" }),
     avisar("ventas", `Pago recibido: ${p.company}, ${money(p.amount)}`, hasta ? "Pago recibido y plan activo" : "Pago recibido: falta activar el plan",
       `${p.company} (${p.email}) pagó el plan ${plan} por ${metodo === "epayco" ? "ePayco" : "llave"}. Referencia ${p.code}.${hasta ? ` Activo hasta el ${date(hasta)}.` : " Ese correo ya tiene una cuenta especial: actívalo a mano en Clientes."}`, { href: `${appUrl()}/clientes`, label: "Ver clientes" }),
   ]);
@@ -128,7 +128,7 @@ export async function sesionEpayco(p: Pago) {
   if (!c) throw new Error("ePayco no está configurado.");
   const token = await tokenEpayco(c.pub, c.priv), plan = PLANES.find((x) => x.key === p.plan)!.nombre;
   const r = await json(`${APIFY()}/payment/session/create`, { method: "POST", headers: { "content-type": "application/json", authorization: `Bearer ${token}` }, body: JSON.stringify({
-    checkout_version: "2", name: "Adjudica", description: `Plan ${plan}, un mes`, invoice: p.code, currency: "COP", amount: p.amount, country: "CO", lang: "ES", method: "GET", test: c.test,
+    checkout_version: "2", name: "BIOadjudica", description: `Plan ${plan}, un mes`, invoice: p.code, currency: "COP", amount: p.amount, country: "CO", lang: "ES", method: "GET", test: c.test,
     response: `${appUrl()}/api/pagos/retorno/${p.id}`, confirmation: `${appUrl()}/api/pagos/epayco`, uniqueTransactionPerBill: false,
     billing: { email: p.email, name: p.name, callingCode: "+57", mobilePhone: p.phone.replace(/\D/g, "").replace(/^57(?=3\d{9}$)/, "") }, extras: { extra1: p.id },
   }) });
@@ -185,7 +185,7 @@ export async function recordarPagos(): Promise<number> {
     const key = `plan:${c.uid}:${c.paid_until}:${d > 1 ? 5 : d >= 0 ? 1 : -1}`;
     if (!(await q("insert into sent_reminders(key) values($1) on conflict do nothing returning key", [key])).length) continue;
     const id = await pagoRenovacion(c.id, p.key, { name: c.uname, company: c.name, email: c.email, phone: "" });
-    const ok = await avisar(c.email, d < 0 ? "Tu plan de Adjudica venció" : `Tu plan de Adjudica vence el ${date(c.paid_until)}`, d < 0 ? "Renueva para no perder el acceso" : "Es momento de renovar",
+    const ok = await avisar(c.email, d < 0 ? "Tu plan de BIOadjudica venció" : `Tu plan de BIOadjudica vence el ${date(c.paid_until)}`, d < 0 ? "Renueva para no perder el acceso" : "Es momento de renovar",
       `El plan ${p.nombre} de ${c.name} ${d < 0 ? "estuvo" : "está"} pago hasta el ${date(c.paid_until)}. Renovarlo cuesta ${money(p.precio)} por un mes más.`, { href: `${appUrl()}/pagar/${id}`, label: `Pagar ${money(p.precio)}` });
     if (ok) n++; else await q("delete from sent_reminders where key=$1", [key]);
   }

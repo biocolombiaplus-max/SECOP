@@ -151,7 +151,7 @@ export async function correrTodo(): Promise<Resumen> {
       if (vencido(c)) continue;
       try {
         await sendMail(await destinatarios(c), `${partes.length === 1 ? "1 aviso" : `${partes.length} avisos`} de tus procesos: ${c.name}`,
-          layout("Tus procesos necesitan atención", `Novedades de ${c.name}.`, partes.join(""), { href: `${appUrl()}/inicio`, label: "Abrir Adjudica" }));
+          layout("Tus procesos necesitan atención", `Novedades de ${c.name}.`, partes.join(""), { href: `${appUrl()}/inicio`, label: "Abrir BIOadjudica" }));
         r.correos++;
       } catch (e) {
         // Si el correo falla, el recordatorio se vuelve a intentar en la próxima revisión.
