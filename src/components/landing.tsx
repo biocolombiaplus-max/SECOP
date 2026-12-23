@@ -7,7 +7,7 @@ import { Form } from "./client";
 
 interface P { id: string; entidad: string; objeto: string; precio: number | null; cierre: string; depto: string }
 type R = { total: number; procesos: P[] };
-const IDEAS = ["Salud", "Aseo", "Software", "Transporte", "Publicidad", "Papelería"];
+const IDEAS = ["Salud", "Aseo", "Software", "Transporte", "Alimentación", "Obra"];
 const dia = (c: string) => new Intl.DateTimeFormat("es-CO", { timeZone: "America/Bogota", day: "numeric", month: "short" }).formatToParts(new Date(c)).filter((x) => x.type !== "literal").map((x) => x.value.replace(".", ""));
 
 export function BuscadorVivo() {
