@@ -27,7 +27,7 @@ function Copiar({ texto, nombre, visible }: { texto: string; nombre: string; vis
     setOk(true); setTimeout(() => setOk(false), 2200);
   }}>{ok ? <Check size={17} aria-hidden /> : <Copy size={17} aria-hidden />}<span aria-live="polite">{ok ? "Copiado" : "Copiar"}</span><span className="sr"> {nombre.toLowerCase()}</span></button></div>;
 }
-export function Metodos({ id, codigo, precio, monto, llave, titular, conEpayco }: { id: string; codigo: string; precio: string; monto: number; llave: string; titular: string; conEpayco: boolean }) {
+export function Metodos({ id, precio, monto, llave, titular, conEpayco }: { id: string; precio: string; monto: number; llave: string; titular: string; conEpayco: boolean }) {
   const [m, setM] = useState(conEpayco ? "epayco" : "llave"), [error, setError] = useState(""), [abierto, setAbierto] = useState(false), [cargando, start] = useTransition(), r = useRouter();
   const pagar = () => start(async () => {
     setError("");
@@ -47,7 +47,7 @@ export function Metodos({ id, codigo, precio, monto, llave, titular, conEpayco }
     {m === "epayco" ? <div className="pg-cuerpo"><h2>Paga en línea con ePayco</h2><p>Se abre una ventana segura de ePayco. Eliges tu medio de pago y, cuando se confirme, creas tu contraseña aquí mismo.</p>
       {error && <p className="msg err" role="alert">{error}</p>}<button className="pg-pagar" onClick={pagar} disabled={cargando}><Lock size={21} aria-hidden /><span>{cargando ? "Abriendo ePayco…" : `Pagar ${precio}`}</span><ArrowRight size={23} aria-hidden /></button><p className="help">Adjudica no ve ni guarda los datos de tu tarjeta o tu banco.</p></div>
       : <div className="pg-cuerpo llave"><h2>Paga con Nequi o desde tu banco</h2><ol><li>Abre Nequi o la app de tu banco y elige enviar dinero a una llave (Bre-B).</li><li>Pega la llave y revisa que aparezca <b>{titular}</b>.</li><li>Envía el valor exacto y vuelve aquí a reportarlo.</li></ol>
-        <div className="pg-datos"><Copiar nombre="Llave" texto={llave} visible={llave} /><Copiar nombre="Valor" texto={String(monto)} visible={precio} /><Copiar nombre="Mensaje, si tu app lo permite" texto={codigo} visible={codigo} /></div>
+        <div className="pg-datos"><Copiar nombre="Llave" texto={llave} visible={llave} /><Copiar nombre="Valor" texto={String(monto)} visible={precio} /></div>
         <Form action={reportarLlave} submit={<><Check size={22} aria-hidden /><span>Ya hice el pago</span><ArrowRight size={23} aria-hidden /></>} btn="pg-pagar" className="grid-f"><input type="hidden" name="id" value={id} /><label className="field"><span>¿A nombre de quién salió el pago?</span><input name="payer" autoComplete="name" required maxLength={120} /></label><label className="field"><span>Número del comprobante</span><input name="note" required maxLength={80} autoComplete="off" /></label></Form>
         <p className="help">Verificamos que el dinero haya llegado y activamos tu plan. Te avisamos por correo.</p></div>}
   </div>;
