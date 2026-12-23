@@ -14,8 +14,8 @@ import "../../landing.css";
 import "./pagar.css";
 
 export const dynamic = "force-dynamic";
-// El enlace identifica el pago: no debe viajar a otros sitios ni aparecer en buscadores.
-export const metadata: Metadata = { title: "Pagar mi plan", robots: { index: false }, referrer: "no-referrer" };
+// El enlace identifica el pago: no debe aparecer en buscadores. A otros sitios solo viaja el dominio (next.config.ts).
+export const metadata: Metadata = { title: "Pagar mi plan", robots: { index: false } };
 export default async function P({ params, searchParams }: { params: Promise<{ id: string }>; searchParams: Promise<{ volvio?: string; otra?: string }> }) {
   const p = await pago((await params).id), sp = await searchParams;
   if (!p) notFound();

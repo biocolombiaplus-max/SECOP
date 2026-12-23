@@ -36,7 +36,9 @@ export function Metodos({ id, codigo, precio, monto, llave, titular, conEpayco }
       if (s.error || !s.sessionId) return setError(s.error ?? "No pudimos abrir ePayco. Intenta de nuevo.");
       const c = window.ePayco.checkout.configure({ sessionId: s.sessionId, type: "onpage", test: s.test });
       c.setHooks?.({ onResponse: () => { setAbierto(true); r.refresh(); }, onClosed: () => { setAbierto(true); r.refresh(); }, onErrors: () => setError("ePayco no pudo procesar el pago. Intenta de nuevo o paga con llave.") });
-      c.open(); setAbierto(true);
+      setAbierto(true);
+      // open() devuelve una promesa: sin este catch, si la ventana no abre la persona no vería nada.
+      Promise.resolve(c.open()).catch(() => setError("No pudimos abrir ePayco. Revisa tu conexión o paga con llave."));
     } catch { setError("No pudimos abrir ePayco. Revisa tu conexión o paga con llave."); }
   });
   return <div className="pg-met">{abierto && <Esperar />}
