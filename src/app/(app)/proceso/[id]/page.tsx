@@ -22,8 +22,8 @@ export default async function P({ params }: { params: Promise<{ id: string }> })
   const datos: [string, React.ReactNode][] = [["Número", p.ref], ["Modalidad", p.modalidad], ["Tipo de contrato", p.tipo], ["Duración", p.duracion], ["Estado", [p.estado, p.fase].filter(Boolean).join(" · ")], ["Lugar", [p.ciudad, p.depto].filter(Boolean).join(", ")], ["NIT de la entidad", p.nit], ["Código UNSPSC", p.unspsc], ["Publicado", p.publicado && date(p.publicado)], ["Última actualización", p.actualizado && date(p.actualizado)], ["Ofertas recibidas", p.respuestas ? num(p.respuestas) : ""]];
   return <>
     <Link className="back" href="/buscar"><ArrowLeft size={16} />Buscar procesos</Link>
-    <header style={{ marginBottom: 26 }}><p className="mute" style={{ marginBottom: 6 }}>{p.entidad}</p><h1 style={{ fontSize: "clamp(21px,2.4vw,28px)", maxWidth: "46ch", textWrap: "pretty" }}>{p.descripcion || p.nombre}</h1></header>
-    <div className="split">
+    <header style={{ marginBottom: 26 }}><p className="mute" style={{ marginBottom: 6 }}>{p.entidad}</p><h1 style={{ fontSize: "clamp(19px,2.4vw,28px)", maxWidth: "46ch", textWrap: "pretty" }}>{p.descripcion || p.nombre}</h1></header>
+    <div className="split proc">
       <div className="stack">
         {p.fuente && <p className="msg info">{p.fuente === "SECOP I" ? "Este proceso está en el SECOP I. Los documentos y la forma de presentar la oferta están en el portal oficial." : `Lo encontramos en la página oficial de ${p.fuente}. Los documentos, la fecha de cierre y la forma de presentarse están en su aviso.`}</p>}
         {!of && <p className="msg warn">Esta modalidad no recibe ofertas por SECOP II: normalmente la entidad ya tiene definido el proveedor. Úsala para conocer precios y competidores.</p>}
@@ -33,8 +33,8 @@ export default async function P({ params }: { params: Promise<{ id: string }> })
         <Suspense fallback={<div className="load"><i /></div>}><Docs p={p} /></Suspense></>}
       </div>
       <aside className="stack">
-        <section className="panel stack-s"><div className="row" style={{ flexWrap: "nowrap", gap: 16 }}><div style={{ width: 84, flex: "none" }}><Hoja cierre={p.cierre} /></div><div><p className="mute small">Presupuesto oficial</p><p style={{ font: "660 22px/1.2 var(--display)" }} className="num">{money(p.precio)}</p><p className="small mute" style={{ marginTop: 6 }}>{p.cierre ? `Cierra el ${date(p.cierre, true)}` : p.fuente ? "Este portal no entrega la fecha de cierre. Confírmala en el aviso oficial." : "La entidad no publicó la hora de cierre"}</p></div></div>
-          {mio ? <Link className="btn pri" href={`/postulaciones/${mio.id}`}>Ver mi postulación</Link> : p.abierto && <Postular id={p.id} />}
+        <section className="panel stack-s clave"><div className="row" style={{ flexWrap: "nowrap", gap: 16 }}><div style={{ width: 84, flex: "none" }}><Hoja cierre={p.cierre} /></div><div><p className="mute small">Presupuesto oficial</p><p style={{ font: "660 22px/1.2 var(--display)" }} className="num">{money(p.precio)}</p><p className="small mute" style={{ marginTop: 6 }}>{p.cierre ? `Cierra el ${date(p.cierre, true)}` : p.fuente ? "Este portal no entrega la fecha de cierre. Confírmala en el aviso oficial." : "La entidad no publicó la hora de cierre"}</p></div></div>
+          {(mio || p.abierto) && <div className="fija">{mio ? <Link className="btn pri wide" href={`/postulaciones/${mio.id}`}>Ver mi postulación</Link> : <Postular id={p.id} />}</div>}
           {p.url && <a className="btn" href={p.url} target="_blank" rel="noreferrer">{p.fuente && p.fuente !== "SECOP I" ? "Abrir en la página oficial" : `Abrir en ${p.fuente ?? "SECOP II"}`}<ExternalLink size={15} /></a>}</section>
         <section className="panel"><div className="between" style={{ marginBottom: 12 }}><h2>Afinidad</h2>{a.score != null && <span className={`tag ${nivel(a.score)}`}>{a.score} %</span>}</div>
           {a.score == null ? <p className="mute">Agrega palabras clave y códigos en <Link href="/empresa#perfil">Mi empresa</Link> para saber qué tanto encaja cada proceso.</p> : <div className="stack-s">{a.razones.map((r) => <p key={r.texto} className="row small" style={{ flexWrap: "nowrap", alignItems: "flex-start" }}>{r.ok ? <Check size={17} color="var(--calm)" /> : <X size={17} color="var(--mute)" />}{r.texto}</p>)}</div>}</section>

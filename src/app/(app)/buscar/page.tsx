@@ -33,7 +33,7 @@ export default async function P({ searchParams }: { searchParams: Promise<SP> })
         <CamposFiltro f={f} fuente={fu.key} />
         {!fu.key && <><label className="tick"><input type="checkbox" name="cerradas" value="1" defaultChecked={!f.abiertas} />Incluir procesos cerrados y adjudicados</label><input type="hidden" name="orden" value={orden} /></>}
         {fu.key && <input type="hidden" name="fuente" value={fu.key} />}
-        <div className="row"><button className="btn pri"><Search size={17} />Buscar</button><Link className="btn quiet" href={`/buscar?q=${fu.key && `&fuente=${fu.key}`}`}>Limpiar</Link></div></form></aside>
+        <div className="row bus"><button className="btn pri"><Search size={17} />Buscar</button><Link className="btn quiet" href={`/buscar?q=${fu.key && `&fuente=${fu.key}`}`}>Limpiar</Link></div></form></aside>
     </div></>;
 }
 async function Resultados({ f, fu, orden, pagina, ir }: { f: Filtros; fu: string; orden: string; pagina: number; ir: (k: string, p?: number) => string }) {
@@ -48,7 +48,6 @@ async function Resultados({ f, fu, orden, pagina, ir }: { f: Filtros; fu: string
   if (!r.procesos.length) return <Empty title={fu === "web" ? "Ningún aviso abierto coincide hoy" : "Ningún proceso coincide"} action={fu === "web" ? <Link className="btn" href="/buscar?q=&fuente=web">Ver todos los avisos</Link> : <a className="btn" href="#filtros">Cambiar filtros</a>}>{fu === "web" ? "Crea una alerta con esta búsqueda y te avisamos cuando una entidad publique algo así en su página." : fu ? "Prueba con palabras más cortas o menos filtros." : "Prueba con menos filtros, palabras más cortas o incluye los procesos cerrados."}</Empty>;
   const pags = r.total != null ? Math.ceil(r.total / 20) : null, cosa = fu === "web" ? ["aviso", "avisos"] : ["proceso", "procesos"];
   return <section className="stack-s" aria-label="Resultados">
-    <a className="btn solo-movil" href="#filtros">Ver filtros</a>
     <div className="between"><p>{r.total != null ? <><b className="num">{num(r.total)}</b> {r.total === 1 ? cosa[0] : cosa[1]}{r.valor > 0 && ` por ${moneyShort(r.valor)}`}</> : "Resultados"}</p>
       {!fu && <form action="/buscar" className="row">{[...paramsDeFiltros(f)].map(([k, v], i) => <input key={i} type="hidden" name={k} value={v} />)}{!f.q && <input type="hidden" name="q" value="" />}<AutoSelect name="orden" defaultValue={orden} className="in" aria-label="Ordenar" style={{ width: "auto" }}>{Object.entries(ORDENES).map(([k, o]) => <option key={k} value={k}>{o.label}</option>)}</AutoSelect></form>}</div>
     <div className="fichas">{r.procesos.map((p) => <Ficha key={p.id} p={p} c={company} extra={mios.has(p.id) ? <Link className="btn sm" href={`/postulaciones/${mios.get(p.id)}`}>Ver postulación</Link> : p.abierto ? <Postular id={p.id} sm /> : null} />)}</div>
@@ -63,7 +62,7 @@ function Compras({ cs, faltan, pagina, ir }: { cs: Compra[]; faltan: string[]; p
   if (!cs.length) return <Empty title="Ninguna compra planeada coincide" action={<a className="btn" href="#filtros">Cambiar filtros</a>}>Prueba con palabras más cortas. Muchas entidades publican su plan del año entre diciembre y enero.</Empty>;
   const pag = cs.slice((pagina - 1) * 20, pagina * 20);
   const carta = (c: Compra) => `mailto:${c.correo}?${new URLSearchParams({ subject: `Interés en participar: ${c.objeto.slice(0, 90)}`, body: `Buen día.\n\nVimos en su plan anual de adquisiciones la compra «${c.objeto.slice(0, 400)}», prevista para ${c.cuando.toLowerCase()}.\n\nNuestra empresa presta este servicio y nos gustaría recibir la invitación o la solicitud de cotización cuando la abran.\n\nQuedamos atentos.` }).toString().replace(/\+/g, "%20")}`;
-  return <section className="stack-s" aria-label="Próximas compras"><a className="btn solo-movil" href="#filtros">Ver filtros</a>
+  return <section className="stack-s" aria-label="Próximas compras">
     <p><b className="num">{num(cs.length)}</b> {cs.length === 1 ? "compra planeada" : "compras planeadas"} en los próximos meses. Las fechas y los valores son estimados por cada entidad.</p>{aviso}
     <div className="fichas">{pag.map((c) => <article className="ficha" key={c.id}><div className="hoja calm"><i>{c.cuando.split(" ")[0]}</i><b className="num" style={{ fontSize: 19 }}>{c.anio}</b></div><div><p className="ent">{c.entidad}</p><h3>{c.objeto}</h3><div className="meta">{c.modalidad && <span className="tag">{c.modalidad[0] + c.modalidad.slice(1).toLowerCase()}</span>}</div>
       <p className="small row" style={{ gap: "4px 16px", marginTop: 8 }}>{/@/.test(c.correo) && <a className="row" style={{ gap: 6, overflowWrap: "anywhere" }} href={carta(c)}><Mail size={15} aria-hidden />{c.correo.toLowerCase()}</a>}{/\d{6}/.test(c.telefono) && <span className="row mute" style={{ gap: 6 }}><Phone size={15} aria-hidden />{c.telefono}</span>}</p></div><div className="val"><b className="num">{moneyShort(c.valor)}</b></div></article>)}</div>

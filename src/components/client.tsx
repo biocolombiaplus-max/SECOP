@@ -1,7 +1,7 @@
 "use client";
 import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
-import { BookOpen, Bell, Building2, CalendarDays, FileText, FolderOpen, Home, KanbanSquare, LineChart, Menu, Search, Settings, Sparkles, Upload, Users, X } from "lucide-react";
+import { BookOpen, Bell, Building2, CalendarDays, FileText, FolderOpen, Home, KanbanSquare, LineChart, Menu, Search, Settings, SlidersHorizontal, Sparkles, Upload, Users, X } from "lucide-react";
 import { manualEn } from "@/lib/manual";
 import { useActionState, useEffect, useRef, useState, useTransition } from "react";
 import { useFormStatus } from "react-dom";
@@ -9,27 +9,39 @@ import { registrarDoc, type NuevoDoc, type Res } from "@/lib/actions";
 
 type Accion = (p: Res, f: FormData) => Promise<Res>;
 
-export function Sidebar({ brand, foot, nuevas, admin }: { brand: React.ReactNode; foot: React.ReactNode; nuevas: number; admin: boolean }) {
+const TABS: [string, string, typeof Home][] = [["/inicio", "Inicio", Home], ["/buscar", "Buscar", Search], ["/oportunidades", "Oportunidades", Sparkles], ["/postulaciones", "Postulaciones", KanbanSquare]];
+/** En computador, un menú lateral. En celular, barra inferior y el resto de secciones en «Más». */
+export function Sidebar({ brand, foot, nuevas, admin, empresa }: { brand: React.ReactNode; foot: React.ReactNode; nuevas: number; admin: boolean; empresa: string }) {
   const path = usePathname(), [open, setOpen] = useState(false);
   useEffect(() => setOpen(false), [path]);
+  useEffect(() => {
+    if (!open) return;
+    const f = (e: KeyboardEvent) => { if (e.key === "Escape") setOpen(false); };
+    document.documentElement.classList.add("quieta"); addEventListener("keydown", f);
+    return () => { document.documentElement.classList.remove("quieta"); removeEventListener("keydown", f); };
+  }, [open]);
   const items: [string, string, typeof Home][] = [
     ["/inicio", "Inicio", Home], ["/buscar", "Buscar procesos", Search], ["/oportunidades", "Oportunidades", Sparkles], ["/alertas", "Alertas", Bell],
     ["/postulaciones", "Postulaciones", KanbanSquare], ["/agenda", "Agenda", CalendarDays], ["/documentos", "Documentos", FolderOpen],
     ["/generador", "Generar documentos", FileText], ["/mercado", "Mercado", LineChart], ["/empresa", "Mi empresa", Building2], ...(admin ? [["/clientes", "Clientes", Users] as [string, string, typeof Home]] : []), ["/ajustes", "Ajustes", Settings],
   ];
-  return (
+  const en = (href: string) => path.startsWith(href) || (href === "/buscar" && path.startsWith("/proceso")), enTab = TABS.some(([h]) => en(h)), n = nuevas > 0 && <span className="count num">{nuevas > 999 ? "999+" : nuevas}</span>;
+  return <>
     <aside className={`side ${open ? "open" : ""}`}>
-      <div className="side-h">{brand}<button className="btn quiet icon menu-b" aria-expanded={open} aria-label="Menú" onClick={() => setOpen(!open)}>{open ? <X size={20} /> : <Menu size={20} />}</button></div>
-      <nav className="nav" aria-label="Principal">
-        {items.map(([href, label, I]) => {
-          const on = path.startsWith(href) || (href === "/buscar" && path.startsWith("/proceso"));
-          return <Link key={href} href={href} aria-current={on ? "page" : undefined}><I size={18} strokeWidth={1.9} />{label}{href === "/oportunidades" && nuevas > 0 && <span className="count num">{nuevas > 999 ? "999+" : nuevas}</span>}</Link>;
-        })}
-      </nav>
-      <a className="ayuda" href={manualEn(path)} target="_blank" rel="noreferrer"><BookOpen size={18} strokeWidth={1.9} aria-hidden />Manual de usuario</a>
-      {foot}
+      <div className="side-h">{brand}<button type="button" className="chip-e" onClick={() => setOpen(!open)} aria-label={`${empresa}: abrir el menú`}>{empresa}</button></div>
+      <div className="side-c" id="menu-mas">
+        <nav className="nav" aria-label="Principal">
+          {items.map(([href, label, I]) => <Link key={href} href={href} className={TABS.some(([h]) => h === href) ? "en-tab" : undefined} aria-current={en(href) ? "page" : undefined}><I size={18} strokeWidth={1.9} aria-hidden />{label}{href === "/oportunidades" && n}</Link>)}
+        </nav>
+        <a className="ayuda" href={manualEn(path)} target="_blank" rel="noreferrer"><BookOpen size={18} strokeWidth={1.9} aria-hidden />Manual de usuario</a>
+        {foot}
+      </div>
+      {open && <button type="button" className="velo" aria-label="Cerrar el menú" onClick={() => setOpen(false)} />}
     </aside>
-  );
+    <nav className="tabs" aria-label="Accesos rápidos">
+      {TABS.map(([href, label, I]) => <Link key={href} href={href} aria-current={en(href) && !open ? "page" : undefined} onClick={() => setOpen(false)}><I size={23} strokeWidth={1.9} aria-hidden /><span>{label}</span>{href === "/oportunidades" && n}</Link>)}
+      <button type="button" className="tab-m" aria-expanded={open} aria-controls="menu-mas" data-on={open || !enTab || undefined} onClick={() => setOpen(!open)}>{open ? <X size={23} aria-hidden /> : <Menu size={23} aria-hidden />}<span>Más</span></button>
+    </nav></>;
 }
 
 export function Submit({ children, className = "btn pri", ...r }: React.ButtonHTMLAttributes<HTMLButtonElement>) {
@@ -126,4 +138,10 @@ export function BotonAccion({ run, children, className = "btn" }: { run: () => P
 }
 export function AutoSelect(p: React.SelectHTMLAttributes<HTMLSelectElement>) {
   return <select {...p} onChange={(e) => e.currentTarget.form?.requestSubmit()} />;
+}
+
+/** En celular los filtros van plegados; igual se envían con la búsqueda. */
+export function MasFiltros({ activos, children }: { activos: number; children: React.ReactNode }) {
+  const [ver, setVer] = useState(false);
+  return <><button type="button" className="btn mas-b" aria-expanded={ver} onClick={() => setVer(!ver)}><SlidersHorizontal size={17} aria-hidden />{ver ? "Ocultar filtros" : `Más filtros${activos ? ` (${activos})` : ""}`}</button><div className={`mas ${ver ? "ver" : ""}`}>{children}</div></>;
 }

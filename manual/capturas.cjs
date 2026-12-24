@@ -32,7 +32,8 @@ async function foto(p, n, { url, h = 700, antes, pins = [], desde, css = SOLO, w
     else datos[n].pins.push([Math.round((1000 * (b.x - x0)) / ancho) / 10, Math.round((1000 * y) / alto) / 10]);
     if (!b || y > alto - 8) datos[n].pins.push(null);
   }
-  await p.screenshot({ path: `${OUT}/${n}.jpg`, type: "jpeg", quality: 74, fullPage: true, clip: { x: x0, y: y0, width: ancho, height: alto } });
+  await p.screenshot({ path: `${OUT}/${n}.jpg`, type: "jpeg", quality: 74, fullPage: vp.width > 500, // la barra del celular va fija abajo
+    clip: { x: x0, y: y0, width: ancho, height: alto } });
 }
 
 (async () => {
@@ -48,7 +49,7 @@ async function foto(p, n, { url, h = 700, antes, pins = [], desde, css = SOLO, w
   const movil = (async () => {
     await intenta("m1", () => foto(m, "m1", { url: "/inicio", h: 780, css: LIMPIO }));
     await intenta("m2", () => foto(m, "m2", { url: "/oportunidades", h: 780, css: LIMPIO }));
-    await intenta("m3", () => foto(m, "m3", { url: "/inicio", h: 780, css: LIMPIO, antes: (x) => x.click(".menu-b") }));
+    await intenta("m3", () => foto(m, "m3", { url: "/inicio", h: 780, css: LIMPIO, antes: (x) => x.click(".tab-m") }));
     const q = await (await b.newContext({ viewport: { width: 390, height: 780 }, deviceScaleFactor: 2 })).newPage();
     await intenta("m4", async () => {
       await m.goto(U + "/generador", { waitUntil: "networkidle" }); await m.locator(".list a.li").first().click(); await m.waitForURL("**/generador/*"); await m.waitForLoadState("networkidle"); await m.addStyleTag({ content: LIMPIO });

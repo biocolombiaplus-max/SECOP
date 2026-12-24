@@ -1,6 +1,7 @@
 "use client";
 import { FileDown, PenLine, Printer } from "lucide-react";
 import { useEffect, useMemo, useRef, useState, useTransition } from "react";
+import { flushSync } from "react-dom";
 import { firmarGenerado, guardarGenerado, quitarFirma, type Res } from "@/lib/actions";
 import { espacios, parse, pendientes, plain, type FirmaDoc, type Firmas, type Run } from "@/lib/docs/markup";
 import { date } from "@/lib/format";
@@ -29,6 +30,7 @@ const TINTAS = [["#12309c", "Azul"], ["#11131c", "Negra"]] as const;
 export function Editor({ id, title, body, empresa, nit, logo, firmas, firmante }: { id: string; title: string; body: string; empresa: string; nit: string; logo: string | null; firmas: Firmas; firmante: string }) {
   const [t, setT] = useState(title), [b, setB] = useState(body), [g, setG] = useState({ t: title, b: body }), [r, setR] = useState<Res>({}), [p, start] = useTransition();
   const [fs, setFs] = useState(firmas), [cual, setCual] = useState<number | null>(null), [tinta, setTinta] = useState<string>(TINTAS[0][0]), [lista, setLista] = useState(false), [ef, setEf] = useState<Res>({});
+  const [ver, setVer] = useState<"hoja" | "texto">("hoja");
   const ref = useRef<HTMLTextAreaElement>(null), dlg = useRef<HTMLDialogElement>(null), lienzo = useRef<Lienzo>(null), n = pendientes(b), sucio = t !== g.t || b !== g.b, cambio = b !== g.b;
   const hay = Object.keys(fs).length, lugares = useMemo(() => espacios(b), [b]), falta = lugares.findIndex((_, i) => cambio || !fs[i]), nombre = cual === null ? "" : plain(lugares[cual]?.[0] ?? []);
   useEffect(() => { if (!sucio) return; const f = (e: BeforeUnloadEvent) => e.preventDefault(); addEventListener("beforeunload", f); return () => removeEventListener("beforeunload", f); }, [sucio]);
@@ -42,7 +44,7 @@ export function Editor({ id, title, body, empresa, nit, logo, firmas, firmante }
     if (sucio) start(async () => { if (!(await guardar())) return void w?.close(); if (w) w.location.href = url; else location.href = url; });
     else if (!w) location.href = url;
   };
-  const ir = () => { const m = /\[COMPLETAR:[^\]]*\]/.exec(b), e = ref.current; if (m && e) { e.focus(); e.setSelectionRange(m.index, m.index + m[0].length); e.scrollTop = (b.slice(0, m.index).split("\n").length - 4) * 22; } };
+  const ir = () => { flushSync(() => setVer("texto")); const m = /\[COMPLETAR:[^\]]*\]/.exec(b), e = ref.current; if (m && e) { e.focus(); e.setSelectionRange(m.index, m.index + m[0].length); e.scrollTop = (b.slice(0, m.index).split("\n").length - 4) * 22; } };
   const firmar = (i: number) => {
     if (n) { setR({ error: n === 1 ? "Completa el dato en amarillo antes de firmar." : `Completa los ${n} datos en amarillo antes de firmar.` }); return ir(); }
     start(async () => { if (sucio && !(await guardar())) return; setR({}); setEf({}); setLista(false); setCual(i); dlg.current?.showModal(); });
@@ -56,13 +58,14 @@ export function Editor({ id, title, body, empresa, nit, logo, firmas, firmante }
   });
   const quitar = (i: number) => { if (confirm("¿Quitar esta firma del documento?")) start(async () => { const x = await quitarFirma(id, i); setR(x); if (x.ok) setFs(({ [i]: _, ...o }) => o); }); };
   return <div className="stack-s">
-    <div className="between"><input className="in" style={{ flex: "1 1 260px", width: "auto", fontWeight: 600 }} value={t} onChange={(e) => setT(e.target.value)} aria-label="Título" /><div className="row ed-b"><button className="btn" disabled={p || !sucio} onClick={() => start(async () => void (await guardar()))}>{p ? "Un momento…" : sucio ? "Guardar cambios" : "Guardado"}</button><button className="btn" disabled={p} onClick={() => bajar("docx")}>Descargar Word</button><button className="btn" disabled={p} onClick={imprimir}><Printer size={17} aria-hidden />Imprimir</button><button className={`btn ${falta < 0 ? "pri" : ""}`} disabled={p} onClick={() => bajar("pdf")}><FileDown size={17} aria-hidden />Descargar PDF</button>{falta >= 0 && <button className="btn firmar" disabled={p} onClick={() => firmar(falta)}><PenLine size={18} aria-hidden />Firmar con el dedo</button>}</div></div>
+    <div className="between"><input className="in" style={{ flex: "1 1 260px", width: "auto", fontWeight: 600 }} value={t} onChange={(e) => setT(e.target.value)} aria-label="Título" /><div className="row ed-b"><button className="btn" disabled={p || !sucio} onClick={() => start(async () => void (await guardar()))}>{p ? "Un momento…" : sucio ? "Guardar cambios" : "Guardado"}</button><button className="btn" disabled={p} onClick={() => bajar("docx")}>Descargar Word</button><button className="btn" disabled={p} onClick={imprimir}><Printer size={17} aria-hidden />Imprimir</button><span className="fija dos"><button className={`btn ${falta < 0 ? "pri" : ""}`} disabled={p} onClick={() => bajar("pdf")}><FileDown size={17} aria-hidden />Descargar PDF</button>{falta >= 0 && <button className="btn firmar" disabled={p} onClick={() => firmar(falta)}><PenLine size={18} aria-hidden />Firmar con el dedo</button>}</span></div></div>
     {n > 0 ? <div className="msg warn between"><span>{n === 1 ? "Falta 1 dato" : `Faltan ${n} datos`} por completar, resaltados en amarillo.</span><button className="btn sm" onClick={ir}>Ir al siguiente</button></div>
       : cambio && hay ? <p className="msg warn">Cambiaste el texto de un documento firmado. Al guardar, la firma se quita y debes firmar de nuevo.</p>
       : !lugares.length ? <div className="msg warn between"><span>Este documento no tiene espacio para la firma.</span><button className="btn sm" onClick={() => setB(`${b.trimEnd()}\n\nfirma: ${firmante}`)}>Agregar espacio</button></div>
       : !hay && <p className="msg ok">Sin datos pendientes. Revísalo contra el pliego y fírmalo.</p>}
     <Msg r={r} />
-    <div className="editor"><div className="field"><textarea ref={ref} value={b} onChange={(e) => { setB(e.target.value); setR({}); }} aria-label="Contenido" spellCheck /><small># título, ## subtítulo, **negrita**, - lista, | columna | columna |, --- salto de página, firma: nombre; documento; cargo</small></div><Hoja body={b} empresa={empresa} nit={nit} logo={logo} sello={{ firmas: cambio ? {} : fs, firmar, quitar, quieto: p }} /></div>
+    <div className="seg" role="group" aria-label="Qué ver"><button type="button" aria-pressed={ver === "hoja"} onClick={() => setVer("hoja")}>Ver documento</button><button type="button" aria-pressed={ver === "texto"} onClick={() => setVer("texto")}>Editar texto</button></div>
+    <div className={`editor v-${ver}`}><div className="field"><textarea ref={ref} value={b} onChange={(e) => { setB(e.target.value); setR({}); }} aria-label="Contenido" spellCheck /><small># título, ## subtítulo, **negrita**, - lista, | columna | columna |, --- salto de página, firma: nombre; documento; cargo</small></div><Hoja body={b} empresa={empresa} nit={nit} logo={logo} sello={{ firmas: cambio ? {} : fs, firmar, quitar, quieto: p }} /></div>
     <dialog ref={dlg} className="fm-d" aria-label="Firmar el documento" onClose={() => setCual(null)}>{cual !== null && <div className="stack-s">
       <div className="between"><h2>Firma de {nombre}</h2><div className="tintas" role="radiogroup" aria-label="Color de la tinta">{TINTAS.map(([c, x]) => <label key={c}><input type="radio" name="tinta" checked={tinta === c} onChange={() => setTinta(c)} /><i style={{ background: c }} />{x}</label>)}</div></div>
       <Firma ref={lienzo} color={tinta} onCambio={setLista} nombre={nombre} /><Msg r={ef} />
