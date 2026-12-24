@@ -7,6 +7,7 @@ import { firmarGenerado, guardarGenerado, quitarFirma, type Res } from "@/lib/ac
 import { espacios, parse, pendientes, plain, type FirmaDoc, type Firmas, type Run } from "@/lib/docs/markup";
 import { date } from "@/lib/format";
 import { Msg } from "./client";
+import { abrirArchivo } from "./visor";
 import { Firma, type Lienzo } from "./firma";
 
 const R = ({ r }: { r: Run[] }) => <>{r.map((x, i) => { const t = x.missing ? <mark>{x.text}</mark> : x.text; return x.bold ? <b key={i} style={{ display: "inline", font: "inherit", fontWeight: 700 }}>{t}</b> : <span key={i}>{t}</span>; })}</>;
@@ -39,8 +40,9 @@ export function Editor({ id, title, body, empresa, nit, logo, firmas, firmante, 
     if (cambio && hay && !confirm("El documento ya está firmado. Si guardas estos cambios, la firma se quita y tendrás que firmar de nuevo. ¿Guardar?")) return false;
     const x = await guardarGenerado(id, t, b); setR(x); if (x.ok) { if (cambio) setFs({}); setG({ t, b }); } return !!x.ok;
   };
-  const bajar = (f: string) => start(async () => { if (sucio && !(await guardar())) return; location.href = `/api/generado/${id}?f=${f}`; });
+  const bajar = (f: string) => start(async () => { if (sucio && !(await guardar())) return; const url = `/api/generado/${id}?f=${f}`; if (!abrirArchivo(url)) location.href = url; });
   const imprimir = () => {
+    if (matchMedia("(pointer: coarse)").matches) return bajar("pdf"); // En el celular se imprime desde «Enviar».
     const url = `/api/generado/${id}?imprimir`, w = window.open(sucio ? "" : url, "_blank");
     if (sucio) start(async () => { if (!(await guardar())) return void w?.close(); if (w) w.location.href = url; else location.href = url; });
     else if (!w) location.href = url;
