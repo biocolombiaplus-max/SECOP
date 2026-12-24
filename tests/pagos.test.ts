@@ -35,37 +35,37 @@ it("calcula el vencimiento", () => {
   expect(pg.sumarMes("2027-01-31")).toBe("2027-02-28"); expect(pg.sumarMes("2026-12-23")).toBe("2027-01-23");
   expect(pg.nuevoVencimiento({ plan: "esencial", paid_until: "2026-12-28" }, "esencial", "2026-12-23")).toBe("2027-01-28");
   expect(pg.nuevoVencimiento({ plan: "esencial", paid_until: "2026-12-01" }, "esencial", "2026-12-23")).toBe("2027-01-23");
-  // 100 días de Esencial equivalen a 28 de Agencia: adelantar pagos baratos no regala un plan caro.
-  expect(pg.nuevoVencimiento({ plan: "esencial", paid_until: "2027-04-02" }, "agencia", "2026-12-23")).toBe("2027-02-20");
+  // 100 días de Esencial equivalen a 47 de Agencia: adelantar pagos baratos no regala un plan caro.
+  expect(pg.nuevoVencimiento({ plan: "esencial", paid_until: "2027-04-02" }, "agencia", "2026-12-23")).toBe("2027-03-08");
 });
 it("abre la sesión con el monto y la referencia del pago", async () => {
   const p = await nuevo("s@x.co");
   expect(await pg.sesionEpayco(p)).toEqual({ sessionId: "S1", test: false });
-  expect(sesion).toMatchObject({ amount: 39900, invoice: p.code, currency: "COP", confirmation: "https://x.co/api/pagos/epayco" });
+  expect(sesion).toMatchObject({ amount: 85000, invoice: p.code, currency: "COP", confirmation: "https://x.co/api/pagos/epayco" });
 });
 it("un pago aceptado activa la cuenta una sola vez", async () => {
-  const p = await nuevo("ana@x.co"); poner("1001", p.code, 39900, "Aceptada");
-  await Promise.all([pg.procesarAviso(aviso("1001", 39900)), pg.procesarAviso(aviso("1001", 39900))]);
-  await pg.procesarAviso(aviso("1001", 39900));
+  const p = await nuevo("ana@x.co"); poner("1001", p.code, 85000, "Aceptada");
+  await Promise.all([pg.procesarAviso(aviso("1001", 85000)), pg.procesarAviso(aviso("1001", 85000))]);
+  await pg.procesarAviso(aviso("1001", 85000));
   const f = (await pg.pago(p.id))!; expect(f).toMatchObject({ state: "aprobado", ref: "1001", until: pg.sumarMes(new Intl.DateTimeFormat("en-CA", { timeZone: "America/Bogota" }).format()) });
   expect(f.pending_user).toBeTruthy(); expect(await db.q("select 1 from companies where name='Aseo'")).toHaveLength(1);
   expect(smtp.correos.filter((c) => c.includes("ana@x.co") && c.includes("/pagar/")).length).toBeGreaterThan(0);
 });
 it("no se deja engañar", async () => {
   const p = await nuevo("malo@x.co"), est = async () => (await pg.pago(p.id))!.state;
-  poner("2001", p.code, 39900, "Rechazada");
-  expect((await pg.procesarAviso({ ...aviso("2001", 39900), x_signature: "0".repeat(64) })).status).toBe(400); expect(await est()).toBe("abierto");
+  poner("2001", p.code, 85000, "Rechazada");
+  expect((await pg.procesarAviso({ ...aviso("2001", 85000), x_signature: "0".repeat(64) })).status).toBe(400); expect(await est()).toBe("abierto");
   // Firma válida de un pago rechazado, reenviada diciendo "Aceptada".
-  await pg.procesarAviso(aviso("2001", 39900, "Aceptada")); expect(await est()).toBe("rechazado");
+  await pg.procesarAviso(aviso("2001", 85000, "Aceptada")); expect(await est()).toBe("rechazado");
   poner("2002", p.code, 1000, "Aceptada"); expect((await pg.procesarAviso(aviso("2002", 1000))).status).toBe(400);
-  poner("2003", p.code, 39900, "Aceptada", { testMode: true }); expect((await pg.procesarAviso(aviso("2003", 39900))).status).toBe(400);
+  poner("2003", p.code, 85000, "Aceptada", { testMode: true }); expect((await pg.procesarAviso(aviso("2003", 85000))).status).toBe(400);
   // Referencia real de otro cliente con la factura cambiada en el aviso: manda lo que dice ePayco.
-  await pg.procesarAviso({ ...aviso("1001", 39900), x_id_invoice: p.code }); expect(await est()).toBe("rechazado");
+  await pg.procesarAviso({ ...aviso("1001", 85000), x_id_invoice: p.code }); expect(await est()).toBe("rechazado");
 });
 it("si ePayco no responde, el aviso falla para que lo reenvíe", async () => {
-  const p = await nuevo("r@x.co"); poner("3001", p.code, 39900, "Aceptada"); caido = true;
-  await expect(pg.procesarAviso(aviso("3001", 39900))).rejects.toThrow(); caido = false;
-  expect((await pg.procesarAviso(aviso("3001", 39900))).status).toBe(200); expect((await pg.pago(p.id))!.state).toBe("aprobado");
+  const p = await nuevo("r@x.co"); poner("3001", p.code, 85000, "Aceptada"); caido = true;
+  await expect(pg.procesarAviso(aviso("3001", 85000))).rejects.toThrow(); caido = false;
+  expect((await pg.procesarAviso(aviso("3001", 85000))).status).toBe(200); expect((await pg.pago(p.id))!.state).toBe("aprobado");
 });
 it("quien ya es cliente renueva, y un administrador no se toca", async () => {
   const p = await nuevo("ana@x.co", "profesional"); await pg.aprobar(p.id, "llave", null);

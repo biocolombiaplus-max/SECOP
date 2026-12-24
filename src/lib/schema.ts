@@ -92,5 +92,8 @@ create table if not exists notices(
   abierto boolean not null, first_seen timestamptz not null default now(), last_seen timestamptz not null default now());
 create table if not exists cache(key text primary key, value jsonb not null, at timestamptz not null default now());
 create index if not exists notices_vivos on notices(abierto,first_seen desc);
+create table if not exists rivals(
+  id uuid primary key default gen_random_uuid(), company_id uuid not null references companies(id) on delete cascade,
+  nit text not null, name text not null, created_at timestamptz not null default now(), unique(company_id,nit));
 create index if not exists companies_demo on companies(created_at) where demo;
 `;

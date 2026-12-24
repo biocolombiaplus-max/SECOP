@@ -1,18 +1,18 @@
-import { UserPlus } from "lucide-react";
+import { Check, Minus, UserPlus } from "lucide-react";
 import { Dialog, Form, Submit } from "@/components/client";
 import { Top } from "@/components/ui";
 import { activarUsuario, cambiarClave, crearUsuario, guardarSmmlv, guardarSmtp, renovarPlan } from "@/lib/actions";
 import { ctx } from "@/lib/auth";
 import { getSetting, q } from "@/lib/db";
 import { date, money } from "@/lib/format";
-import { PLANES, planDe } from "@/lib/planes";
+import { PLANES, incluye, planDe } from "@/lib/planes";
 import { smtp } from "@/lib/mail";
 export const metadata = { title: "Ajustes" };
 export default async function P() {
   const { user, company, companies } = await ctx(), admin = user.role === "admin";
   const clave = <section className="panel" key="clave"><h2>Mi contraseña</h2><Form action={cambiarClave} submit="Cambiar contraseña" className="grid-f" reset><label className="field"><span>Contraseña actual</span><input type="password" name="actual" autoComplete="current-password" required /></label><label className="field"><span>Contraseña nueva</span><input type="password" name="password" autoComplete="new-password" minLength={10} required /></label></Form></section>;
   const mio = planDe(company);
-  if (!admin) return <><Top title="Ajustes" /><div className="stack">{mio && <section className="panel" id="plan"><h2>Mi plan</h2><p>{mio.nombre}, activo hasta el {date(company.paid_until)}. Cada pago suma un mes; si cambias de plan, los días que te quedan se ajustan al nuevo precio.</p><form action={renovarPlan} className="row"><select name="plan" defaultValue={mio.key} className="in" style={{ width: "auto" }} aria-label="Plan">{PLANES.map((p) => <option key={p.key} value={p.key}>{p.nombre}, {money(p.precio)}</option>)}</select><Submit>Ir a pagar</Submit></form></section>}{clave}</div></>;
+  if (!admin) return <><Top title="Ajustes" /><div className="stack">{mio && <section className="panel" id="plan"><h2>Mi plan</h2><p>{mio.nombre}, activo hasta el {date(company.paid_until)}. Cada pago suma un mes; si cambias de plan, los días que te quedan se ajustan al nuevo precio.</p><div className="pls">{PLANES.map((p) => <article key={p.key} className={p.key === mio.key ? "mio" : ""}><div className="between"><h3>{p.nombre}</h3>{p.key === mio.key && <span className="tag brand">Tu plan</span>}</div><p className="num"><b>{money(p.precio)}</b> al mes</p><ul>{incluye(p).map((x) => <li key={x.t} className={x.ok ? "" : "no"}>{x.ok ? <Check size={16} aria-hidden /> : <Minus size={16} aria-hidden />}<span>{!x.ok && <span className="sr">No incluye: </span>}{x.t}</span></li>)}</ul><form action={renovarPlan}><input type="hidden" name="plan" value={p.key} /><Submit className={`btn wide ${p.key === mio.key ? "pri" : ""}`}>{p.key === mio.key ? "Renovar un mes" : `Cambiar a ${p.nombre}`}</Submit></form></article>)}</div></section>}{clave}</div></>;
   const m = await smtp(), sm = await getSetting<number>("smmlv");
   const us = await q<any>("select u.id,u.name,u.email,u.role,u.active,(select string_agg(c.name,', ') from company_members m join companies c on c.id=m.company_id where m.user_id=u.id) emps from users u where not u.demo order by u.created_at");
   return <><Top title="Ajustes">Correo, equipo y valores de referencia.</Top><div className="stack">

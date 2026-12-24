@@ -13,7 +13,9 @@
  "/generador": 21,
  "/agenda": 25,
  "/mercado": 26,
- "/ajustes": 28,
+ "/mercado/vencen": 27,
+ "/mercado/competidores": 28,
+ "/ajustes": 30,
  "/postulaciones/id": 18,
  "/generador/id": 22
 }

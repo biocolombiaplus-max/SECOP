@@ -2,6 +2,7 @@
 import { FileDown, PenLine, Printer } from "lucide-react";
 import { useEffect, useMemo, useRef, useState, useTransition } from "react";
 import { flushSync } from "react-dom";
+import Link from "next/link";
 import { firmarGenerado, guardarGenerado, quitarFirma, type Res } from "@/lib/actions";
 import { espacios, parse, pendientes, plain, type FirmaDoc, type Firmas, type Run } from "@/lib/docs/markup";
 import { date } from "@/lib/format";
@@ -9,7 +10,7 @@ import { Msg } from "./client";
 import { Firma, type Lienzo } from "./firma";
 
 const R = ({ r }: { r: Run[] }) => <>{r.map((x, i) => { const t = x.missing ? <mark>{x.text}</mark> : x.text; return x.bold ? <b key={i} style={{ display: "inline", font: "inherit", fontWeight: 700 }}>{t}</b> : <span key={i}>{t}</span>; })}</>;
-interface Sello { firmas: Firmas; firmar: (i: number) => void; quitar: (i: number) => void; quieto: boolean }
+interface Sello { firmas: Firmas; firmar: (i: number) => void; quitar: (i: number) => void; quieto: boolean; activa: boolean }
 function Hoja({ body, empresa, nit, logo, sello }: { body: string; empresa: string; nit: string; logo: string | null; sello: Sello }) {
   const bs = useMemo(() => parse(body), [body]);
   let ns = 0;
@@ -21,13 +22,13 @@ function Hoja({ body, empresa, nit, logo, sello }: { body: string; empresa: stri
     if (b.t === "break") return <hr key={i} />;
     if (b.t === "table") return <div className="tw" key={i}><table><tbody>{b.rows.map((r, j) => <tr key={j}>{r.map((c, k) => <td key={k}><R r={c} /></td>)}</tr>)}</tbody></table></div>;
     const n = ns++, f = sello.firmas[n], nombre = plain(b.lines[0] ?? []);
-    return <div className="sgw" key={i}>{f ? <img src={`data:image/png;base64,${f.img}`} alt={`Firma de ${nombre}`} /> : <button type="button" className="sg-b" disabled={sello.quieto} onClick={() => sello.firmar(n)}><PenLine size={17} aria-hidden />Firmar aquí<span className="sr">: {nombre}</span></button>}
+    return <div className="sgw" key={i}>{f ? <img src={`data:image/png;base64,${f.img}`} alt={`Firma de ${nombre}`} /> : !sello.activa ? <div style={{ height: 54 }} /> : <button type="button" className="sg-b" disabled={sello.quieto} onClick={() => sello.firmar(n)}><PenLine size={17} aria-hidden />Firmar aquí<span className="sr">: {nombre}</span></button>}
       <div className="sg">{b.lines.map((l, j) => <div key={j}><R r={l} /></div>)}</div>
-      {f && <p className="sg-i">Firma puesta por {f.by}, {date(f.at, true)} <button type="button" disabled={sello.quieto} onClick={() => sello.firmar(n)}>Cambiar</button> <button type="button" disabled={sello.quieto} onClick={() => sello.quitar(n)}>Quitar</button></p>}</div>;
+      {f && <p className="sg-i">Firma puesta por {f.by}, {date(f.at, true)} {sello.activa && <button type="button" disabled={sello.quieto} onClick={() => sello.firmar(n)}>Cambiar</button>} <button type="button" disabled={sello.quieto} onClick={() => sello.quitar(n)}>Quitar</button></p>}</div>;
   })}</div>;
 }
 const TINTAS = [["#12309c", "Azul"], ["#11131c", "Negra"]] as const;
-export function Editor({ id, title, body, empresa, nit, logo, firmas, firmante }: { id: string; title: string; body: string; empresa: string; nit: string; logo: string | null; firmas: Firmas; firmante: string }) {
+export function Editor({ id, title, body, empresa, nit, logo, firmas, firmante, conFirma }: { conFirma: boolean; id: string; title: string; body: string; empresa: string; nit: string; logo: string | null; firmas: Firmas; firmante: string }) {
   const [t, setT] = useState(title), [b, setB] = useState(body), [g, setG] = useState({ t: title, b: body }), [r, setR] = useState<Res>({}), [p, start] = useTransition();
   const [fs, setFs] = useState(firmas), [cual, setCual] = useState<number | null>(null), [tinta, setTinta] = useState<string>(TINTAS[0][0]), [lista, setLista] = useState(false), [ef, setEf] = useState<Res>({});
   const [ver, setVer] = useState<"hoja" | "texto">("hoja");
@@ -58,14 +59,15 @@ export function Editor({ id, title, body, empresa, nit, logo, firmas, firmante }
   });
   const quitar = (i: number) => { if (confirm("¿Quitar esta firma del documento?")) start(async () => { const x = await quitarFirma(id, i); setR(x); if (x.ok) setFs(({ [i]: _, ...o }) => o); }); };
   return <div className="stack-s">
-    <div className="between"><input className="in" style={{ flex: "1 1 260px", width: "auto", fontWeight: 600 }} value={t} onChange={(e) => setT(e.target.value)} aria-label="Título" /><div className="row ed-b"><button className="btn" disabled={p || !sucio} onClick={() => start(async () => void (await guardar()))}>{p ? "Un momento…" : sucio ? "Guardar cambios" : "Guardado"}</button><button className="btn" disabled={p} onClick={() => bajar("docx")}>Descargar Word</button><button className="btn" disabled={p} onClick={imprimir}><Printer size={17} aria-hidden />Imprimir</button><span className="fija dos"><button className={`btn ${falta < 0 ? "pri" : ""}`} disabled={p} onClick={() => bajar("pdf")}><FileDown size={17} aria-hidden />Descargar PDF</button>{falta >= 0 && <button className="btn firmar" disabled={p} onClick={() => firmar(falta)}><PenLine size={18} aria-hidden />Firmar con el dedo</button>}</span></div></div>
+    <div className="between"><input className="in" style={{ flex: "1 1 260px", width: "auto", fontWeight: 600 }} value={t} onChange={(e) => setT(e.target.value)} aria-label="Título" /><div className="row ed-b"><button className="btn" disabled={p || !sucio} onClick={() => start(async () => void (await guardar()))}>{p ? "Un momento…" : sucio ? "Guardar cambios" : "Guardado"}</button><button className="btn" disabled={p} onClick={() => bajar("docx")}>Descargar Word</button><button className="btn" disabled={p} onClick={imprimir}><Printer size={17} aria-hidden />Imprimir</button><span className="fija dos"><button className={`btn ${falta < 0 || !conFirma ? "pri" : ""}`} disabled={p} onClick={() => bajar("pdf")}><FileDown size={17} aria-hidden />Descargar PDF</button>{falta >= 0 && conFirma && <button className="btn firmar" disabled={p} onClick={() => firmar(falta)}><PenLine size={18} aria-hidden />Firmar con el dedo</button>}</span></div></div>
     {n > 0 ? <div className="msg warn between"><span>{n === 1 ? "Falta 1 dato" : `Faltan ${n} datos`} por completar, resaltados en amarillo.</span><button className="btn sm" onClick={ir}>Ir al siguiente</button></div>
       : cambio && hay ? <p className="msg warn">Cambiaste el texto de un documento firmado. Al guardar, la firma se quita y debes firmar de nuevo.</p>
+      : !conFirma && !hay ? <p className="msg info">Sin datos pendientes. Revísalo contra el pliego, imprímelo y fírmalo a mano. La firma con el dedo viene en los planes Profesional y Agencia. <Link href="/ajustes#plan">Ver planes</Link></p>
       : !lugares.length ? <div className="msg warn between"><span>Este documento no tiene espacio para la firma.</span><button className="btn sm" onClick={() => setB(`${b.trimEnd()}\n\nfirma: ${firmante}`)}>Agregar espacio</button></div>
       : !hay && <p className="msg ok">Sin datos pendientes. Revísalo contra el pliego y fírmalo.</p>}
     <Msg r={r} />
     <div className="seg" role="group" aria-label="Qué ver"><button type="button" aria-pressed={ver === "hoja"} onClick={() => setVer("hoja")}>Ver documento</button><button type="button" aria-pressed={ver === "texto"} onClick={() => setVer("texto")}>Editar texto</button></div>
-    <div className={`editor v-${ver}`}><div className="field"><textarea ref={ref} value={b} onChange={(e) => { setB(e.target.value); setR({}); }} aria-label="Contenido" spellCheck /><small># título, ## subtítulo, **negrita**, - lista, | columna | columna |, --- salto de página, firma: nombre; documento; cargo</small></div><Hoja body={b} empresa={empresa} nit={nit} logo={logo} sello={{ firmas: cambio ? {} : fs, firmar, quitar, quieto: p }} /></div>
+    <div className={`editor v-${ver}`}><div className="field"><textarea ref={ref} value={b} onChange={(e) => { setB(e.target.value); setR({}); }} aria-label="Contenido" spellCheck /><small># título, ## subtítulo, **negrita**, - lista, | columna | columna |, --- salto de página, firma: nombre; documento; cargo</small></div><Hoja body={b} empresa={empresa} nit={nit} logo={logo} sello={{ firmas: cambio ? {} : fs, firmar, quitar, quieto: p, activa: conFirma }} /></div>
     <dialog ref={dlg} className="fm-d" aria-label="Firmar el documento" onClose={() => setCual(null)}>{cual !== null && <div className="stack-s">
       <div className="between"><h2>Firma de {nombre}</h2><div className="tintas" role="radiogroup" aria-label="Color de la tinta">{TINTAS.map(([c, x]) => <label key={c}><input type="radio" name="tinta" checked={tinta === c} onChange={() => setTinta(c)} /><i style={{ background: c }} />{x}</label>)}</div></div>
       <Firma ref={lienzo} color={tinta} onCambio={setLista} nombre={nombre} /><Msg r={ef} />

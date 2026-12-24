@@ -2,7 +2,7 @@ import { norm } from "./format";
 
 /** Conjuntos oficiales de Colombia Compra Eficiente en datos.gov.co */
 const PROCESOS = "p6dx-8zbt";
-const CONTRATOS = "jbjy-vk9h";
+export const CONTRATOS = "jbjy-vk9h";
 /** El portal separa los archivos por año. Cuando publique uno nuevo, agrégalo aquí. */
 const ARCHIVOS: Record<string, string> = { "2026": "dmgg-8hin", "2025": "h4m3-b4e2", "2024": "nbae-kzan", "2023": "3skv-9na7", "2022": "kgcd-kt7i" };
 

@@ -9,6 +9,7 @@ Plataforma para encontrar, preparar y controlar licitaciones del SECOP II.
 | Postulaciones | Tablero por etapas, lista de requisitos, cotizador, verificación de indicadores y expediente en ZIP |
 | Documentos | Archivo por empresa con vencimientos y avisos |
 | Generar documentos | 19 plantillas y plantillas propias, con logo, en Word y PDF |
+| Mercado | Análisis de compradores y proveedores, contratos por vencer y aviso cuando un competidor firma (planes Profesional y Agencia) |
 | Mercado | Quién compra, quién vende y a qué porcentaje del presupuesto se adjudica |
 | Mi empresa y Ajustes | Logo, datos, indicadores, experiencia, varias empresas, equipo y correo |
 

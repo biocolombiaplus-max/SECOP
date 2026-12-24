@@ -2,7 +2,8 @@ import { one, q } from "./db";
 import { countdown, date, daysUntil, moneyShort } from "./format";
 import { limpiarDemos, procesosDemo } from "./demo";
 import { recordarPagos } from "./pagos";
-import { vencido } from "./planes";
+import { firmados } from "./competencia";
+import { tieneMercado, vencido } from "./planes";
 import { afinidad, type Criterios } from "./match";
 import { appUrl, esc, layout, sendMail } from "./mail";
 import { leerFuentes, otras, traer } from "./fuentes";
@@ -126,6 +127,26 @@ async function recordatorios(r: Resumen, porEmpresa: Map<string, string[]>, clav
   }
 }
 
+/** Avisa los contratos que firmó cada competidor desde que la empresa empezó a vigilarlo. */
+async function competencia(r: Resumen, companies: Map<string, Company>, porEmpresa: Map<string, string[]>, claves: Map<string, string[]>) {
+  const rs = (await q<{ company_id: string; nit: string; name: string; desde: string }>("select v.company_id,v.nit,v.name,to_char(greatest(v.created_at,now()-interval '30 days') at time zone 'America/Bogota','YYYY-MM-DD') desde from rivals v join companies c on c.id=v.company_id where not c.demo"))
+    .filter((v) => { const c = companies.get(v.company_id); return c && tieneMercado(c) && !vencido(c); });
+  const nits = [...new Set(rs.map((v) => v.nit))], cs: Awaited<ReturnType<typeof firmados>> = [];
+  // De a 40 empresas por consulta, para que ninguna deje por fuera a las demás.
+  for (let i = 0; i < nits.length; i += 40) { const g = nits.slice(i, i + 40); cs.push(...await firmados(g, rs.filter((v) => g.includes(v.nit)).map((v) => v.desde).sort()[0], 1000, true)); }
+  for (const v of rs) {
+    const nuevos = [];
+    for (const x of cs) if (x.nit === v.nit && x.id && x.firma && x.firma.slice(0, 10) >= v.desde) {
+      const key = `rival:${v.company_id}:${x.id}`;
+      if (await nuevoAviso(key)) { nuevos.push(x); claves.set(v.company_id, [...(claves.get(v.company_id) ?? []), key]); }
+    }
+    if (!nuevos.length) continue;
+    r.recordatorios++;
+    const d = nuevos.slice(0, 4).map((x) => `${x.entidad}, ${moneyShort(x.valor)}: ${x.objeto.slice(0, 110)}${x.objeto.length > 110 ? "…" : ""}`).join(" · ") + (nuevos.length > 4 ? ` · y ${nuevos.length - 4} más` : "");
+    porEmpresa.set(v.company_id, [...(porEmpresa.get(v.company_id) ?? []), fila(`${v.name} firmó ${nuevos.length === 1 ? "un contrato nuevo" : `${nuevos.length} contratos nuevos`}`, d, "/mercado/competidores")]);
+  }
+}
+
 export async function correrTodo(): Promise<Resumen> {
   const r: Resumen = { busquedas: 0, nuevas: 0, correos: 0, cambios: 0, recordatorios: 0, errores: [] };
   const libre = await one("insert into locks(name,at) values('alertas',now()) on conflict(name) do update set at=now() where locks.at < now()-interval '10 minutes' returning name");
@@ -151,12 +172,14 @@ export async function correrTodo(): Promise<Resumen> {
     const porEmpresa = new Map<string, string[]>(), claves = new Map<string, string[]>();
     try { await seguimiento(r, porEmpresa); } catch (e) { r.errores.push(`Seguimiento: ${e instanceof Error ? e.message : e}`); }
     await recordatorios(r, porEmpresa, claves);
+    const conProcesos = new Set(porEmpresa.keys());
+    try { await competencia(r, companies, porEmpresa, claves); } catch (e) { r.errores.push(`Competidores: ${e instanceof Error ? e.message : e}`); }
     for (const [cid, partes] of porEmpresa) {
       const c = companies.get(cid)!;
       if (vencido(c)) continue;
       try {
-        await sendMail(await destinatarios(c), `${partes.length === 1 ? "1 aviso" : `${partes.length} avisos`} de tus procesos: ${c.name}`,
-          layout("Tus procesos necesitan atención", `Novedades de ${c.name}.`, partes.join(""), { href: `${appUrl()}/inicio`, label: "Abrir BIOadjudica" }));
+        await sendMail(await destinatarios(c), conProcesos.has(cid) ? `${partes.length === 1 ? "1 aviso" : `${partes.length} avisos`} de tus procesos: ${c.name}` : `Tu competencia firmó contratos: ${c.name}`,
+          layout(conProcesos.has(cid) ? "Tus procesos necesitan atención" : "Tu competencia se movió", `Novedades de ${c.name}.`, partes.join(""), { href: `${appUrl()}/inicio`, label: "Abrir BIOadjudica" }));
         r.correos++;
       } catch (e) {
         // Si el correo falla, el recordatorio se vuelve a intentar en la próxima revisión.

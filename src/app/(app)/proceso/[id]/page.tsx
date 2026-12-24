@@ -1,4 +1,4 @@
-import { ArrowLeft, Check, ExternalLink, FileDown, X } from "lucide-react";
+import { ArrowLeft, Check, ExternalLink, FileDown, Share2, X } from "lucide-react";
 import Link from "next/link";
 import { Suspense } from "react";
 import { Postular } from "@/components/postular";
@@ -19,6 +19,7 @@ export default async function P({ params }: { params: Promise<{ id: string }> })
   if (!p) return <Empty title="No encontramos este proceso" action={<Link className="btn" href="/buscar">Volver a buscar</Link>}>{error || "Puede que la entidad lo haya retirado de su portal."}</Empty>;
   await q("update hits set state='vista' where company_id=$1 and process_id=$2 and state='nueva'", [company.id, id]);
   const mio = await one<{ id: string }>("select id from bids where company_id=$1 and process_id=$2", [company.id, id]), a = afinidad(p, company), of = !!p.fuente || esOfertable(p.modalidad);
+  const compartir = [`*${p.entidad}*`, (p.descripcion || p.nombre).slice(0, 300), "", `Número: ${p.ref}`, p.precio && `Presupuesto: ${money(p.precio)}`, p.cierre && `Cierre: ${date(p.cierre, true)}`, p.url && `\n${p.url}`].filter((x) => typeof x === "string").join("\n");
   const datos: [string, React.ReactNode][] = [["Número", p.ref], ["Modalidad", p.modalidad], ["Tipo de contrato", p.tipo], ["Duración", p.duracion], ["Estado", [p.estado, p.fase].filter(Boolean).join(" · ")], ["Lugar", [p.ciudad, p.depto].filter(Boolean).join(", ")], ["NIT de la entidad", p.nit], ["Código UNSPSC", p.unspsc], ["Publicado", p.publicado && date(p.publicado)], ["Última actualización", p.actualizado && date(p.actualizado)], ["Ofertas recibidas", p.respuestas ? num(p.respuestas) : ""]];
   return <>
     <Link className="back" href="/buscar"><ArrowLeft size={16} />Buscar procesos</Link>
@@ -35,7 +36,8 @@ export default async function P({ params }: { params: Promise<{ id: string }> })
       <aside className="stack">
         <section className="panel stack-s clave"><div className="row" style={{ flexWrap: "nowrap", gap: 16 }}><div style={{ width: 84, flex: "none" }}><Hoja cierre={p.cierre} /></div><div><p className="mute small">Presupuesto oficial</p><p style={{ font: "660 22px/1.2 var(--display)" }} className="num">{money(p.precio)}</p><p className="small mute" style={{ marginTop: 6 }}>{p.cierre ? `Cierra el ${date(p.cierre, true)}` : p.fuente ? "Este portal no entrega la fecha de cierre. Confírmala en el aviso oficial." : "La entidad no publicó la hora de cierre"}</p></div></div>
           {(mio || p.abierto) && <div className="fija">{mio ? <Link className="btn pri wide" href={`/postulaciones/${mio.id}`}>Ver mi postulación</Link> : <Postular id={p.id} />}</div>}
-          {p.url && <a className="btn" href={p.url} target="_blank" rel="noreferrer">{p.fuente && p.fuente !== "SECOP I" ? "Abrir en la página oficial" : `Abrir en ${p.fuente ?? "SECOP II"}`}<ExternalLink size={15} /></a>}</section>
+          {p.url && <a className="btn" href={p.url} target="_blank" rel="noreferrer">{p.fuente && p.fuente !== "SECOP I" ? "Abrir en la página oficial" : `Abrir en ${p.fuente ?? "SECOP II"}`}<ExternalLink size={15} /></a>}
+          <a className="btn quiet" href={`https://wa.me/?text=${encodeURIComponent(compartir)}`} target="_blank" rel="noreferrer"><Share2 size={16} aria-hidden />Compartir por WhatsApp</a></section>
         <section className="panel"><div className="between" style={{ marginBottom: 12 }}><h2>Afinidad</h2>{a.score != null && <span className={`tag ${nivel(a.score)}`}>{a.score} %</span>}</div>
           {a.score == null ? <p className="mute">Agrega palabras clave y códigos en <Link href="/empresa#perfil">Mi empresa</Link> para saber qué tanto encaja cada proceso.</p> : <div className="stack-s">{a.razones.map((r) => <p key={r.texto} className="row small" style={{ flexWrap: "nowrap", alignItems: "flex-start" }}>{r.ok ? <Check size={17} color="var(--calm)" /> : <X size={17} color="var(--mute)" />}{r.texto}</p>)}</div>}</section>
       </aside>

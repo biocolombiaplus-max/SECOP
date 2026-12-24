@@ -1,5 +1,5 @@
 "use server";
-import { revalidatePath } from "next/cache";
+import { refresh, revalidatePath } from "next/cache";
 import { headers } from "next/headers";
 import { redirect } from "next/navigation";
 import { PDFDocument } from "pdf-lib";
@@ -21,7 +21,8 @@ import { urlSegura } from "./lector";
 import { DEPARTAMENTOS, codigoUnspsc, filtrosDeParams, type Proceso } from "./secop";
 import { ETAPAS } from "./etapas";
 import { aprobar, avisar, crearPago, datosLlave, pago, pagoRenovacion, sesionEpayco, tokenEpayco } from "./pagos";
-import { PLANES, limite, planDe, type Ventas } from "./planes";
+import { nitValido } from "./competencia";
+import { PLANES, limite, planDe, tieneFirma, type Ventas } from "./planes";
 
 export interface Res { ok?: string; error?: string }
 type F = FormData;
@@ -449,6 +450,7 @@ export async function guardarGenerado(id: string, title: string, body: string): 
 /** La firma queda ligada al texto que la persona vio: si el documento cambió, no se firma. */
 export async function firmarGenerado(id: string, espacio: number, body: string, png: string): Promise<Res & { firma?: FirmaDoc }> {
   const c = await ctxDemo(), img = /^data:image\/png;base64,([A-Za-z0-9+/]+=*)$/.exec(png)?.[1];
+  if (!tieneFirma(c.company)) return { error: "La firma con el dedo está en los planes Profesional y Agencia. Puedes cambiar de plan en Ajustes." };
   if (!uuid(id) || !img || img.length > 400_000) return { error: "No pudimos leer la firma. Bórrala y hazla de nuevo." };
   const quien = espacios(body)[espacio];
   if (!quien) return { error: "Este documento no tiene ese espacio de firma." };
@@ -472,6 +474,22 @@ export async function quitarFirma(id: string, espacio: number): Promise<Res> {
   if (r.bid_id) await evento(r.bid_id, c, `Quitó una firma de «${r.title}»`);
   revalidatePath("/", "layout");
   return { ok: "Firma quitada" };
+}
+// ---------- Competidores ----------
+export async function seguirCompetidor(_: Res, f: F): Promise<Res> {
+  const c = await ctxDemo(), nit = t(f, "nit", 20), name = t(f, "name", 160), max = c.company.demo ? 10 : limite(c.company, "competidores");
+  if (!max) return { error: "Vigilar competidores está en los planes Profesional y Agencia." };
+  if (!nitValido(nit) || !name) return { error: "No pudimos identificar a esa empresa. Búscala de nuevo." };
+  const hay = (await one<{ c: number }>("select count(*)::int c from rivals where company_id=$1 and nit<>$2", [c.company.id, nit]))!.c;
+  if (hay >= max) return { error: `Ya vigilas ${max} competidores. Deja de vigilar uno${c.company.demo ? "" : " o cambia de plan"} para agregar otro.` };
+  await q("insert into rivals(company_id,nit,name) values($1,$2,$3) on conflict(company_id,nit) do nothing", [c.company.id, nit, name]);
+  refresh();
+  return { ok: "Agregado" };
+}
+export async function dejarCompetidor(f: F) {
+  const c = await ctxDemo();
+  if (uuid(t(f, "id"))) await q("delete from rivals where id=$1 and company_id=$2", [t(f, "id"), c.company.id]);
+  refresh();
 }
 export async function borrarGenerado(f: F) {
   const c = await ctxDemo();
