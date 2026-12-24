@@ -4,6 +4,7 @@ import { useEffect, useRef, useState } from "react";
 import { solicitarPlan } from "@/lib/actions";
 import { countdown, moneyShort, num, urgency } from "@/lib/format";
 import { Form } from "./client";
+import { Firma } from "./firma";
 
 interface P { id: string; entidad: string; objeto: string; precio: number | null; cierre: string; depto: string }
 type R = { total: number; procesos: P[] };
@@ -49,4 +50,11 @@ export function Solicitud({ planes }: { planes: { key: string; nombre: string; p
     <label className="field full"><span>¿Qué vende tu empresa? (opcional)</span><textarea name="message" /></label>
     <label className="sr" aria-hidden>No llenar<input name="sitio" tabIndex={-1} autoComplete="off" /></label>
     <label className="tick full small"><input type="checkbox" name="datos" required /><span>Autorizo el uso de estos datos para contactarme, según la <a href="/privacidad" target="_blank">política de datos</a>.</span></label></Form>;
+}
+
+/** El visitante firma una carta de muestra. Nada sale de su pantalla. */
+export function PruebaFirma() {
+  const [lista, setLista] = useState(false);
+  return <div className="pf"><p className="pf-t">Carta de presentación de la oferta</p><p className="pf-c">Manifiesto que conozco los documentos del proceso y que la oferta que presento cumple con sus condiciones.</p><p className="pf-c">Atentamente,</p>
+    <Firma color="#12309c" onCambio={setLista} /><p className="pf-n"><b>Tu nombre</b>Representante legal</p><p className={`pf-ok ${lista ? "si" : ""}`} aria-live="polite">{lista ? "¡Así de fácil! Tu documento ya estaría firmado." : "Pruébala: firma en el recuadro. No se guarda nada."}</p></div>;
 }

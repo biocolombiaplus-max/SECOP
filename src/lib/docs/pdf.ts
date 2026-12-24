@@ -1,13 +1,13 @@
 import { PDFDocument, PDFFont, PDFPage, StandardFonts, rgb } from "pdf-lib";
 import type { Membrete } from "./docx";
 import { imageSize } from "./image";
-import { parse, type Run } from "./markup";
+import { parse, type Firmas, type Run } from "./markup";
 
 const W = 612, H = 792, MX = 72, TOP = 124, BOT = 70, ANCHO = W - 2 * MX;
 const TINTA = rgb(0.07, 0.09, 0.17), GRIS = rgb(0.33, 0.36, 0.46), LINEA = rgb(0.73, 0.75, 0.82), MARCA = rgb(1, 0.93, 0.45);
 interface Tok { text: string; font: PDFFont; miss?: boolean }
 
-export async function toPdf(body: string, m: Membrete, title: string): Promise<Uint8Array> {
+export async function toPdf(body: string, m: Membrete, title: string, firmas: Firmas = {}): Promise<Uint8Array> {
   const pdf = await PDFDocument.create();
   pdf.setTitle(title); pdf.setAuthor(m.empresa); pdf.setLanguage("es-CO");
   const reg = await pdf.embedFont(StandardFonts.Helvetica), bold = await pdf.embedFont(StandardFonts.HelveticaBold);
@@ -30,7 +30,8 @@ export async function toPdf(body: string, m: Membrete, title: string): Promise<U
   const dim = m.logo && imageSize(m.logo);
   const logo = m.logo && dim ? await (dim.type === "png" ? pdf.embedPng(m.logo) : pdf.embedJpg(m.logo)).catch(() => null) : null;
 
-  let page: PDFPage, y = 0;
+  const fs = new Map(await Promise.all(Object.entries(firmas).map(async ([k, f]) => [k, await pdf.embedPng(Buffer.from(f.img, "base64"))] as const)));
+  let page: PDFPage, y = 0, ns = 0;
   const nueva = () => {
     page = pdf.addPage([W, H]);
     if (logo && dim) {
@@ -86,14 +87,15 @@ export async function toPdf(body: string, m: Membrete, title: string): Promise<U
     else if (b.t === "h2") { cabe(60); parrafo(b.runs, { size: 11.5, neg: true, antes: 8, despues: 5 }); }
     else if (b.t === "p") {
       const f = bs[i + 1];
-      if (f?.t === "sign") cabe(80 + f.lines.length * 15); // "Atentamente" nunca queda lejos de la firma
+      if (f?.t === "sign") cabe((fs.has(String(ns)) ? 104 : 80) + f.lines.length * 15); // "Atentamente" nunca queda lejos de la firma
       parrafo(b.runs, b.junto ? { despues: 0 } : {});
     }
     else if (b.t === "li") { cabe(15); page!.drawText("•", { x: MX + 6, y: y - 14.9, size: 10.5, font: reg, color: TINTA }); parrafo(b.runs, { x: MX + 20, despues: 4 }); }
     else if (b.t === "break") nueva();
     else if (b.t === "sign") {
-      const h = 44 + b.lines.length * 14;
-      cabe(h + 12); y -= 44;
+      const im = fs.get(String(ns++)), alto = im ? 68 : 44;
+      cabe(alto + b.lines.length * 14 + 12); y -= alto;
+      if (im) { const k = Math.min(190 / im.width, 60 / im.height); page!.drawImage(im, { x: MX + 8, y: y - 3, width: im.width * k, height: im.height * k }); }
       page!.drawLine({ start: { x: MX, y }, end: { x: MX + 220, y }, thickness: 0.8, color: TINTA });
       b.lines.forEach((l) => parrafo(l, { size: 10, despues: 0 }));
       y -= 12;

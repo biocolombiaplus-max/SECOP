@@ -46,3 +46,10 @@ export function parse(src: string): Block[] {
 }
 export const pendientes = (s: string) => (s.match(/\[COMPLETAR:[^\]]*\]/g) || []).length;
 export const plain = (r: Run[]) => r.map((x) => x.text).join("");
+
+/** Firmas dibujadas: la clave es el número del espacio de firma dentro del documento. */
+export interface FirmaDoc { img: string; by: string; at: string }
+export type Firmas = Record<string, FirmaDoc>;
+export const espacios = (s: string) => parse(s).flatMap((b) => (b.t === "sign" ? [b.lines] : []));
+/** "" sin firmas, "parcial" si falta alguna, "firmado" si están todas. */
+export const estadoFirma = (body: string, hechas: number) => (!hechas ? "" : hechas >= espacios(body).length ? "firmado" : "parcial");

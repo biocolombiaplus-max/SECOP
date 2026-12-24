@@ -8,7 +8,7 @@ import { appUrl } from "@/lib/mail";
 import { MANUAL, textoManual } from "@/lib/manual";
 import "../landing.css";
 
-const D = "Paso a paso y con pantallas: busca procesos, crea alertas, genera tus documentos y prepara la oferta.";
+const D = "Paso a paso y con pantallas: busca procesos, crea alertas, genera y firma tus documentos, y prepara la oferta.";
 export const dynamic = "force-dynamic";
 export const metadata: Metadata = { title: "Manual de usuario", description: D, robots: { index: true, follow: true }, openGraph: { ...COMPARTIR, title: "Manual de usuario de BIOadjudica", description: D, url: "/manual", images: [{ url: "/web/manual-compartir-2.jpg", width: 1200, height: 630, type: "image/jpeg", alt: "Manual de usuario de BIOadjudica" }] } };
 export default function P() {

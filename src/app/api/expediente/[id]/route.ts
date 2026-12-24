@@ -1,6 +1,7 @@
 import JSZip from "jszip";
 import { maybeCtx } from "@/lib/auth";
 import { one, q } from "@/lib/db";
+import { estadoFirma } from "@/lib/docs/markup";
 import { exportar, membrete } from "@/lib/export";
 import { disposition, readFile, safeName } from "@/lib/files";
 import { date } from "@/lib/format";
@@ -12,7 +13,7 @@ export async function GET(_: Request, { params }: { params: Promise<{ id: string
   const c = await maybeCtx(), { id } = await params;
   const b = c && /^[0-9a-f-]{36}$/i.test(id) ? await one<{ data: Proceso; deadline: Date | null }>("select data,deadline from bids where id=$1 and company_id=$2", [id, c.company.id]) : undefined;
   if (!c || !b) return new Response("No encontrado", { status: 404 });
-  const items = await q<any>(`select i.title,i.done,f.id fid,f.name fname,g.title gtitle,g.body gbody from bid_items i
+  const items = await q<any>(`select i.title,i.done,f.id fid,f.name fname,g.title gtitle,g.body gbody,g.signatures gsig from bid_items i
     left join documents d on d.id=i.document_id and d.company_id=$2 left join files f on f.id=d.file_id left join generated g on g.id=i.generated_id and g.company_id=$2 where i.bid_id=$1 order by i.position`, [id, c.company.id]);
   const otros = await q<any>("select d.name,f.id fid,f.name fname from documents d join files f on f.id=d.file_id where d.bid_id=$1 and d.company_id=$2 and not d.archived and not exists(select 1 from bid_items i where i.bid_id=$1 and i.document_id=d.id)", [id, c.company.id]);
   const zip = new JSZip(), m = await membrete(c.company), idx: string[] = [];
@@ -21,7 +22,7 @@ export async function GET(_: Request, { params }: { params: Promise<{ id: string
   for (const i of items) {
     const k = String(++n).padStart(2, "0"), base = `${k} - ${safeName(i.title)}`, hay: string[] = [];
     if (i.fid) { zip.file(base + ext(i.fname), await readFile(i.fid)); hay.push("documento cargado"); }
-    if (i.gbody) { zip.file(`${base}${i.fid ? " (generado)" : ""}.pdf`, await exportar(c.company, { title: i.gtitle, body: i.gbody }, "pdf", m)); hay.push("documento generado, revisar y firmar"); }
+    if (i.gbody) { zip.file(`${base}${i.fid ? " (generado)" : ""}.pdf`, await exportar(c.company, { title: i.gtitle, body: i.gbody, signatures: i.gsig }, "pdf", m)); const e = estadoFirma(i.gbody, Object.keys(i.gsig).length); hay.push(e === "firmado" ? "documento generado y firmado" : e ? "documento generado, falta una firma" : "documento generado, revisar y firmar"); }
     idx.push(`${k}. ${i.title}: ${hay.join(" y ") || (i.done ? "marcado como listo, sin archivo" : "PENDIENTE")}`);
   }
   const usados = new Set<string>();

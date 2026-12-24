@@ -8,6 +8,7 @@ import { Hoja } from "@/components/ui";
 import { agregarItem, borrarBid, enlazarDoc, generar, guardarBid, guardarReqs, marcarItem, quitarItem } from "@/lib/actions";
 import { ctx } from "@/lib/auth";
 import { getSetting, one, q } from "@/lib/db";
+import { estadoFirma } from "@/lib/docs/markup";
 import { CATEGORIAS, PLANTILLAS } from "@/lib/docs/templates";
 import { date, daysUntil, money, num } from "@/lib/format";
 import { INDICADORES, verificar, type Estado } from "@/lib/match";
@@ -19,7 +20,7 @@ export default async function P({ params }: { params: Promise<{ id: string }> })
   const b = /^[0-9a-f-]{36}$/i.test(id) ? await one<any>("select * from bids where id=$1 and company_id=$2", [id, company.id]) : null;
   if (!b) notFound();
   const [items, docs, evs, users, exp, smmlv] = await Promise.all([
-    q<any>(`select i.*,d.name dname,d.expires_at,d.file_id,g.title gtitle from bid_items i left join documents d on d.id=i.document_id left join generated g on g.id=i.generated_id where i.bid_id=$1 order by i.position`, [id]),
+    q<any>(`select i.*,d.name dname,d.expires_at,d.file_id,g.title gtitle,g.body gbody,(select count(*)::int from jsonb_object_keys(g.signatures)) nf from bid_items i left join documents d on d.id=i.document_id left join generated g on g.id=i.generated_id where i.bid_id=$1 order by i.position`, [id]),
     q<any>("select id,name,category,expires_at from documents where company_id=$1 and not archived and (bid_id is null or bid_id=$2) order by created_at desc", [company.id, id]),
     q<any>("select * from bid_events where bid_id=$1 order by at desc limit 30", [id]),
     q<any>("select id,name from users u where active and (role='admin' or exists(select 1 from company_members m where m.user_id=u.id and m.company_id=$1)) order by name", [company.id]),
@@ -40,7 +41,7 @@ export default async function P({ params }: { params: Promise<{ id: string }> })
           return <div className={`item ${i.done ? "ok" : ""}`} key={i.id}>
             <form action={marcarItem}><input type="hidden" name="id" value={i.id} /><button className={`box ${i.done ? "on" : ""}`} aria-label={i.done ? `Reabrir ${i.title}` : `Marcar listo ${i.title}`}><Check size={16} strokeWidth={3} /></button></form>
             <div><p className="strong">{i.title}</p>{i.hint && <p className="small mute">{i.hint}</p>}{i.due && <p className="small mute">Para el {date(i.due)}</p>}
-              <div className="row small" style={{ gap: "4px 14px", marginTop: i.dname || i.gtitle ? 6 : 0 }}>{i.dname && <a className="row" style={{ gap: 5 }} href={`/api/files/${i.file_id}`} target="_blank"><Paperclip size={14} />{i.dname}</a>}{i.gtitle && <Link className="row" style={{ gap: 5 }} href={`/generador/${i.generated_id}`}><FileText size={14} />{i.gtitle}</Link>}{antes && <span className="tag hot">Vence antes del cierre</span>}</div></div>
+              <div className="row small" style={{ gap: "4px 14px", marginTop: i.dname || i.gtitle ? 6 : 0 }}>{i.dname && <a className="row" style={{ gap: 5 }} href={`/api/files/${i.file_id}`} target="_blank"><Paperclip size={14} />{i.dname}</a>}{i.gtitle && <Link className="row" style={{ gap: 5 }} href={`/generador/${i.generated_id}`}><FileText size={14} />{i.gtitle}</Link>}{i.gtitle && estadoFirma(i.gbody, i.nf ?? 0) === "firmado" && <span className="tag calm">Firmado</span>}{antes && <span className="tag hot">Vence antes del cierre</span>}</div></div>
             <div className="row" style={{ gap: 4 }}>{plant && !i.generated_id && <Form action={generar} submit="Generar" btn="btn sm"><input type="hidden" name="template" value={plant.key} /><input type="hidden" name="bid_id" value={id} /><input type="hidden" name="item_id" value={i.id} /></Form>}
               <Dialog label={i.document_id ? "Cambiar" : "Adjuntar"} title={i.title} className="btn sm quiet"><div className="stack">{cands.length > 0 && <form action={enlazarDoc} className="stack-s"><input type="hidden" name="id" value={i.id} /><label className="field"><span>Usar un documento guardado</span><select name="document_id" defaultValue={i.document_id ?? cands[0].id}>{cands.map((d) => <option key={d.id} value={d.id}>{d.name}{d.expires_at ? ` (vence ${date(d.expires_at)})` : ""}</option>)}<option value="">Ninguno</option></select></label><div><Submit className="btn">Usar este documento</Submit></div></form>}<div className="stack-s"><h3>Subir uno nuevo</h3><Subir categorias={CATEGORIAS} category={i.category ?? "otros"} itemId={i.id} bidId={["pliegos", "polizas"].includes(i.category) || !i.category ? id : undefined} /></div></div></Dialog>
               <Confirm action={quitarItem} id={i.id} ask={`¿Quitar «${i.title}» de la lista?`} label={`Quitar ${i.title}`}><Trash2 size={15} /></Confirm></div></div>; })}

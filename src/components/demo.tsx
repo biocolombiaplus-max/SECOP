@@ -19,7 +19,7 @@ const PASOS: { en: RegExp; t: string; d: string; ir?: [string, string] }[] = [
   { en: /^\/proceso/, t: "Decide antes de gastar tiempo", d: "Revisa el valor, el cierre y qué tanto encaja con la empresa. Si te conviene, pulsa Postularme." },
   { en: /^\/postulaciones\/.+/, t: "La lista de requisitos ya está armada", d: "Lo vigente se enlazó solo. Genera un documento o descarga el expediente completo.", ir: ["/agenda", "Ver la agenda"] },
   { en: /^\/postulaciones/, t: "Cada oferta en su etapa", d: "Abre una en «Preparando oferta» para ver sus requisitos, la cotización y la carta.", ir: ["/documentos", "Ver documentos"] },
-  { en: /^\/generador\/.+/, t: "Tus datos y los del proceso, ya escritos", d: "Edita lo que quieras y descárgalo en Word o PDF con tu membrete.", ir: ["/postulaciones", "Ver postulaciones"] },
+  { en: /^\/generador\/.+/, t: "Tus datos y los del proceso, ya escritos", d: "Edita lo que quieras, fírmalo con el dedo y descárgalo en PDF o Word, o imprímelo.", ir: ["/postulaciones", "Ver postulaciones"] },
   { en: /^\/buscar/, t: "Escribe lo que vende tu empresa", d: "Busca en vivo en SECOP II, SECOP I, páginas oficiales y próximas compras.", ir: ["/postulaciones", "Ver postulaciones"] },
   { en: /^\/documentos/, t: "Nunca más un documento vencido", d: "Cada archivo con su fecha. Te avisamos 30 y 7 días antes, y el día que vence.", ir: ["/generador", "Generar uno"] },
   { en: /^\/generador/, t: "19 plantillas listas", d: "Elige una: se llena con los datos de la empresa y del proceso.", ir: ["/mercado", "Ver el mercado"] },

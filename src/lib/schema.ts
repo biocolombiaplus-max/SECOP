@@ -80,6 +80,7 @@ create index if not exists hits_company on hits(company_id,state,found_at desc);
 create index if not exists bids_company on bids(company_id,stage);
 create index if not exists documents_company on documents(company_id,category);
 create index if not exists bid_items_bid on bid_items(bid_id,position);
+alter table generated add column if not exists signatures jsonb not null default '{}';
 alter table companies add column if not exists demo boolean not null default false;
 alter table users add column if not exists demo boolean not null default false;
 create table if not exists sources(

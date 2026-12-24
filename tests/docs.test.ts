@@ -1,7 +1,7 @@
 import JSZip from "jszip";
 import { PDFDocument } from "pdf-lib";
 import { expect, it } from "vitest";
-import { parse, pendientes, plain } from "@/lib/docs/markup";
+import { espacios, estadoFirma, parse, pendientes, plain, type Firmas } from "@/lib/docs/markup";
 import { PLANTILLAS, requisitos, CATEGORIAS } from "@/lib/docs/templates";
 import { toDocx } from "@/lib/docs/docx";
 import { toPdf } from "@/lib/docs/pdf";
@@ -40,4 +40,16 @@ it.each(PLANTILLAS.map((p) => [p.key, p] as const))("exporta %s a PDF y Word", a
 });
 it("un documento largo pasa de página", async () => {
   expect((await PDFDocument.load(await toPdf(Array(300).fill("Texto de prueba.").join("\n"), m, "x"))).getPageCount()).toBeGreaterThan(3);
+});
+
+it("la firma sale en su espacio, en PDF y en Word", async () => {
+  const img = "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNkYPhfDwAChwGA60e6kgAAAABJRU5ErkJggg==", f = (...n: number[]): Firmas => Object.fromEntries(n.map((i) => [i, { img, by: "x", at: "2026-01-01" }]));
+  const body = "Atentamente,\n\nfirma: **Ana**; CC 1\n\nfirma: Luis; TP 2";
+  expect(espacios(body).map((l) => plain(l[0]))).toEqual(["Ana", "Luis"]);
+  expect([0, 1, 2].map((n) => estadoFirma(body, n))).toEqual(["", "parcial", "firmado"]);
+  const fotos = async (x: Firmas) => (await PDFDocument.load(await toPdf(body, m, "x", x))).context.enumerateIndirectObjects().filter(([, o]) => /\/Subtype \/Image/.test(String((o as any).dict ?? ""))).length;
+  const [cero, una, dos] = await Promise.all([fotos({}), fotos(f(1)), fotos(f(0, 1))]);
+  expect(una).toBeGreaterThan(cero); expect(dos).toBeGreaterThan(una);
+  const xml = await (await JSZip.loadAsync(await toDocx(body, m, "x", f(1)))).file("word/document.xml")!.async("string");
+  expect(xml.indexOf("<w:drawing>")).toBeGreaterThan(xml.indexOf("Ana")); expect(xml.indexOf("<w:drawing>")).toBeLessThan(xml.indexOf("Luis"));
 });

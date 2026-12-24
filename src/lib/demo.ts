@@ -87,7 +87,7 @@ export async function crearDemo(): Promise<{ user: string; company: string }> {
     const orden = ps.map((p) => ({ p, s: afinidad(p, cr).score ?? 0 })).sort((a, b) => b.s - a.s);
     // Las postulaciones usan los procesos con más tiempo y valor publicado; el resto llega como oportunidad.
     const cand = orden.filter((x) => vivo(x.p, 2) && x.p.precio && !x.p.fuente), etapas = ["preparando", "analisis", "presentada", "preparando", "evaluacion"];
-    const elegidos = cand.filter((_, i) => i % 2 === 0).concat(cand.filter((_, i) => i % 2 === 1)).slice(0, Math.min(etapas.length, Math.max(2, Math.floor(cand.length / 3)))).map((x) => x.p), ids = new Set(elegidos.map((p) => p.id));
+    const elegidos = cand.filter((_, i) => i % 2 === 0).concat(cand.filter((_, i) => i % 2 === 1)).slice(0, Math.min(etapas.length, Math.max(2, Math.floor(cand.length / 3)))).map((x) => ({ ...x.p, ciudad: x.p.ciudad || x.p.depto || "Bogotá D.C." })), ids = new Set(elegidos.map((p) => p.id));
     const bids: any[] = [], items: any[] = [], evs: any[] = [], gens: any[] = [];
     elegidos.forEach((p, k) => {
       const id = randomUUID(), stage = etapas[k], lista = stage === "presentada" || stage === "evaluacion", lines = k === 1 ? [] : cotizar(p.precio!), offer = lines.length ? totales(lines).total : null;

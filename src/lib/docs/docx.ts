@@ -1,6 +1,6 @@
 import { AlignmentType, BorderStyle, Document, Footer, Header, ImageRun, Packer, PageBreak, PageNumber, Paragraph, Table, TableCell, TableRow, TextRun, WidthType } from "docx";
 import { imageSize } from "./image";
-import { parse, type Run } from "./markup";
+import { parse, type Firmas, type Run } from "./markup";
 
 export interface Membrete { empresa: string; nit: string; contacto: string; logo?: Uint8Array }
 
@@ -8,9 +8,10 @@ const tr = (r: Run[], extra: object = {}) => r.map((x) => new TextRun({ text: x.
 const line = { style: BorderStyle.SINGLE, size: 4, color: "B9BFD1" };
 const ANCHO = 9360;
 
-export async function toDocx(body: string, m: Membrete, title: string): Promise<Buffer> {
+export async function toDocx(body: string, m: Membrete, title: string, firmas: Firmas = {}): Promise<Buffer> {
   const children: (Paragraph | Table)[] = [];
   const bs = parse(body);
+  let ns = 0;
   for (const [i, b] of bs.entries()) {
     if (b.t === "h1") children.push(new Paragraph({ alignment: AlignmentType.CENTER, spacing: { before: 120, after: 280 }, children: b.runs.map((x) => new TextRun({ text: x.text.toUpperCase(), bold: true, size: 26 })) }));
     else if (b.t === "h2") children.push(new Paragraph({ keepNext: true, spacing: { before: 240, after: 100 }, children: b.runs.map((x) => new TextRun({ text: x.text, bold: true, size: 24 })) }));
@@ -18,7 +19,9 @@ export async function toDocx(body: string, m: Membrete, title: string): Promise<
     else if (b.t === "li") children.push(new Paragraph({ numbering: { reference: "vinetas", level: 0 }, spacing: { after: 90, line: 276 }, children: tr(b.runs) }));
     else if (b.t === "break") children.push(new Paragraph({ children: [new PageBreak()] }));
     else if (b.t === "sign") {
-      children.push(new Paragraph({ keepNext: true, spacing: { before: 800 }, children: [new TextRun("_______________________________________")] }));
+      const f = firmas[String(ns++)], data = f && Buffer.from(f.img, "base64"), d = data && imageSize(data);
+      if (d) { const k = Math.min(250 / d.w, 80 / d.h); children.push(new Paragraph({ keepNext: true, spacing: { before: 300, after: 0 }, indent: { left: 140 }, children: [new ImageRun({ type: "png", data, transformation: { width: Math.round(d.w * k), height: Math.round(d.h * k) } })] })); }
+      children.push(new Paragraph({ keepNext: true, spacing: { before: d ? 0 : 800 }, children: [new TextRun("_______________________________________")] }));
       b.lines.forEach((l, j) => children.push(new Paragraph({ keepNext: j < b.lines.length - 1, children: tr(l) })));
       children.push(new Paragraph({}));
     } else {

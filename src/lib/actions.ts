@@ -2,11 +2,14 @@
 import { revalidatePath } from "next/cache";
 import { headers } from "next/headers";
 import { redirect } from "next/navigation";
+import { PDFDocument } from "pdf-lib";
 import { after } from "next/server";
 import { adminCtx, ctx as ctxDemo, endDemo, endSession, maybeCtx, session, startDemo, startSession, type Ctx } from "./auth";
 import { correrBusqueda, correoAlerta, correrTodo } from "./alerts";
 import { checkPassword, decrypt, encrypt, hashPassword, newToken, safeEqual, sha256 } from "./crypto";
 import { getSetting, one, q, setSetting } from "./db";
+import { espacios, pendientes, plain, type FirmaDoc } from "./docs/markup";
+import { imageSize } from "./docs/image";
 import { PLANTILLAS, requisitos } from "./docs/templates";
 import { CAMPOS, rellenar, totales, valores, type BidRow, type Exp, type Linea } from "./docs/vars";
 import { parseDecimal, parseMoney, splitList, today } from "./format";
@@ -438,10 +441,37 @@ export async function generar(_: Res, f: F): Promise<Res> {
 export async function guardarGenerado(id: string, title: string, body: string): Promise<Res> {
   const c = await ctxDemo();
   if (c.company.demo && body.length > 40000) return { error: "En el demo los documentos tienen un tamaño máximo." };
-  const r = await one("update generated set title=$3,body=$4,updated_at=now() where id=$1 and company_id=$2 returning id", [id, c.company.id, title.trim().slice(0, 200) || "Documento", body.slice(0, 200000)]);
+  const r = await one("update generated set title=$3,body=$4,updated_at=now(),signatures=case when body=$4 then signatures else '{}'::jsonb end where id=$1 and company_id=$2 returning id", [id, c.company.id, title.trim().slice(0, 200) || "Documento", body.slice(0, 200000)]);
   if (!r) return { error: "Este documento ya no existe." };
   revalidatePath("/generador", "layout");
   return { ok: "Guardado" };
+}
+/** La firma queda ligada al texto que la persona vio: si el documento cambió, no se firma. */
+export async function firmarGenerado(id: string, espacio: number, body: string, png: string): Promise<Res & { firma?: FirmaDoc }> {
+  const c = await ctxDemo(), img = /^data:image\/png;base64,([A-Za-z0-9+/]+=*)$/.exec(png)?.[1];
+  if (!uuid(id) || !img || img.length > 400_000) return { error: "No pudimos leer la firma. Bórrala y hazla de nuevo." };
+  const quien = espacios(body)[espacio];
+  if (!quien) return { error: "Este documento no tiene ese espacio de firma." };
+  if (pendientes(body)) return { error: "Completa los datos en amarillo antes de firmar." };
+  try {
+    const d = imageSize(Buffer.from(img, "base64"));
+    if (d?.type !== "png" || d.w > 1600 || d.h > 1600) throw new Error();
+    await (await PDFDocument.create()).embedPng(img);
+  } catch { return { error: "No pudimos leer la firma. Bórrala y hazla de nuevo." }; }
+  const firma: FirmaDoc = { img, by: c.user.name, at: new Date().toISOString() };
+  const r = await one<{ title: string; bid_id: string | null }>("update generated set signatures=signatures||jsonb_build_object($4::text,$5::jsonb),updated_at=now() where id=$1 and company_id=$2 and body=$3 returning title,bid_id", [id, c.company.id, body, String(espacio), JSON.stringify(firma)]);
+  if (!r) return { error: "El documento cambió en otra ventana. Recarga la página y fírmalo de nuevo." };
+  if (r.bid_id) await evento(r.bid_id, c, `Firmó «${r.title}» en el espacio de ${plain(quien[0] ?? []) || "firma"}`);
+  revalidatePath("/", "layout");
+  return { ok: "Firma guardada", firma };
+}
+export async function quitarFirma(id: string, espacio: number): Promise<Res> {
+  const c = await ctxDemo();
+  const r = uuid(id) ? await one<{ title: string; bid_id: string | null }>("update generated set signatures=signatures-$3::text,updated_at=now() where id=$1 and company_id=$2 returning title,bid_id", [id, c.company.id, String(espacio)]) : undefined;
+  if (!r) return { error: "Este documento ya no existe." };
+  if (r.bid_id) await evento(r.bid_id, c, `Quitó una firma de «${r.title}»`);
+  revalidatePath("/", "layout");
+  return { ok: "Firma quitada" };
 }
 export async function borrarGenerado(f: F) {
   const c = await ctxDemo();

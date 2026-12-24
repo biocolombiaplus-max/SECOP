@@ -2,7 +2,7 @@ import { ArrowRight, Check, Minus, ShieldCheck } from "lucide-react";
 import type { Metadata } from "next";
 import Link from "next/link";
 import { BotonDemo } from "@/components/demo";
-import { BuscadorVivo, Solicitud } from "@/components/landing";
+import { BuscadorVivo, PruebaFirma, Solicitud } from "@/components/landing";
 import { Marca } from "@/components/ui";
 import { getSetting } from "@/lib/db";
 import { COMPARTIR } from "@/lib/compartir";
@@ -11,14 +11,14 @@ import { PLANES, type Plan, type Ventas } from "@/lib/planes";
 import "./landing.css";
 
 export const dynamic = "force-dynamic";
-const D = "Busca procesos del SECOP y de páginas oficiales, recibe alertas, genera tus documentos y controla cada oferta. Planes mensuales desde $ 39.900.";
+const D = "Busca procesos del SECOP y de páginas oficiales, recibe alertas, genera y firma tus documentos y controla cada oferta. Planes mensuales desde $ 39.900.";
 export const metadata: Metadata = { title: { absolute: "BIOadjudica: encuentra y prepara licitaciones del SECOP" }, description: D, robots: { index: true, follow: true }, openGraph: { ...COMPARTIR, url: "/" } };
 
 const cant = (n: number, uno: string, v: string) => (n === Infinity ? `${v[0].toUpperCase()}${v.slice(1)} sin límite` : `${n} ${n === 1 ? uno : v}`);
 const incluye = (p: Plan): [boolean, string][] => [
   [true, cant(p.alertas, "alerta", "alertas")], [true, cant(p.postulaciones, "postulación activa", "postulaciones activas")],
   [true, cant(p.empresas, "empresa", "empresas")], [true, cant(p.usuarios, "usuario", "usuarios")],
-  [true, "19 plantillas en Word y PDF"], [true, "Archivo con avisos de vencimiento"], [true, "Expediente completo en ZIP"], [p.mercado, "Mercado: competidores y compradores"],
+  [true, "19 plantillas en Word y PDF"], [true, "Firma con el dedo"], [true, "Archivo con avisos de vencimiento"], [true, "Expediente completo en ZIP"], [p.mercado, "Mercado: competidores y compradores"],
 ];
 const FAQ: [string, string][] = [
   ["¿Hay permanencia?", "No. Pagas cada mes y, si no renuevas, el acceso se pausa. No hay cláusulas ni cobros por retirarte."],
@@ -26,6 +26,7 @@ const FAQ: [string, string][] = [
   ["¿De dónde salen los procesos?", "De los datos abiertos del SECOP II, el SECOP I y los planes anuales de adquisiciones, que publica Colombia Compra Eficiente, y de una lista de páginas oficiales de entidades que sigue creciendo. Los datos abiertos pueden ir unos días atrás de la plataforma oficial, así que en procesos de plazo muy corto conviene revisar también el portal."],
   ["¿Encuentra procesos de hospitales públicos, Ecopetrol o EPM?", "Sí, los que cada entidad publica: los de las Empresas Sociales del Estado y EPM en el SECOP II, y las compras que Ecopetrol y los hospitales planean, con su correo de contacto. Las invitaciones cerradas que Ecopetrol envía por su propio sistema solo las ven los proveedores inscritos."],
   ["¿BIOadjudica presenta la oferta por mí?", "Prepara todo, pero la presentación se hace en el SECOP II con el usuario de tu empresa. Descargas el expediente ordenado y lo cargas allá."],
+  ["¿Sirve la firma con el dedo para presentar una oferta?", "En Colombia, la Ley 527 de 1999 y el Decreto 2364 de 2012 reconocen la firma electrónica cuando es confiable y apropiada para el documento. Cada pliego define cómo se firma: si exige firma digital certificada o firma a mano, sigue lo que pida."],
   ["¿Me garantizan ganar?", "No, y desconfía de quien lo prometa. La entidad decide según el pliego. BIOadjudica te ayuda a llegar a más procesos, a tiempo y con los documentos completos."],
   ["¿Sirve si nunca he licitado?", "Sí. Al elegir un proceso, recibes la lista de documentos que suelen pedir en esa modalidad y las plantillas para prepararlos."],
   ["¿Mis documentos los ven otras empresas?", "No. Cada empresa tiene su propio espacio y solo entran las personas asignadas a ella."],
@@ -44,8 +45,9 @@ export default async function Landing() {
       <section className="lp-w lp-como" id="como"><h2>Del aviso a la oferta presentada, en un solo lugar</h2>
         <div className="lp-paso"><div><h3>Te enteras de lo que sí te sirve</h3><p>Dinos qué vendes, dónde trabajas y qué valores manejas. Cada proceso llega con un puntaje de afinidad y la razón de ese puntaje.</p><ul><li>Correo cuando aparece un proceso o cambia una fecha</li><li>Recordatorios 7, 3 y 1 día antes del cierre</li><li>SECOP II, SECOP I y páginas oficiales en una sola búsqueda</li><li>Próximas compras, antes de que abran el proceso</li></ul></div><img src="/web/inicio.webp" width={1366} height={860} alt="Pantalla de inicio con cierres próximos y oportunidades nuevas" loading="lazy" /></div>
         <div className="lp-paso inv"><div><h3>Sabes si vale la pena competir</h3><p>Antes de invertir horas en una oferta, mira a qué precio se adjudican procesos parecidos y quiénes los ganan.</p><ul><li>Valor típico adjudicado frente al presupuesto</li><li>Número de ofertas que suele recibir la entidad</li><li>Tus indicadores comparados con los del pliego</li></ul></div><img src="/web/proceso.webp" width={1366} height={860} alt="Detalle de un proceso con el historial de precios y ganadores" loading="lazy" /></div>
-        <div className="lp-paso"><div><h3>Armas la oferta sin empezar de cero</h3><p>Tu logo, tus datos y los del proceso se escriben solos en cada documento. Lo que tengas vigente se enlaza a la lista de requisitos.</p><ul><li>Carta, certificaciones, consorcio, propuesta y más</li><li>Cotizador con IVA y valor en letras</li><li>Todo numerado en un ZIP para subir al SECOP II</li></ul></div><img src="/web/postulacion.webp" width={1366} height={860} alt="Lista de requisitos de una postulación" loading="lazy" /></div>
+        <div className="lp-paso"><div><h3>Armas la oferta sin empezar de cero</h3><p>Tu logo, tus datos y los del proceso se escriben solos en cada documento. Lo que tengas vigente se enlaza a la lista de requisitos.</p><ul><li>Carta, certificaciones, consorcio, propuesta y más</li><li>Firma con el dedo antes de descargar o imprimir</li><li>Cotizador con IVA y valor en letras</li><li>Todo numerado en un ZIP para subir al SECOP II</li></ul></div><img src="/web/postulacion.webp" width={1366} height={860} alt="Lista de requisitos de una postulación" loading="lazy" /></div>
         <p className="lp-nota">Las pantallas muestran datos de ejemplo.</p></section>
+      <section className="lp-firma" id="firma"><div className="lp-w"><div><h2>Firma con el dedo, sin imprimir ni escanear</h2><p>Genera la carta, fírmala en la pantalla de tu celular y descárgala lista en PDF o Word. La firma queda en su lugar, sobre el nombre del representante.</p><p>Si alguien cambia el texto después, la firma se quita sola: lo que firmaste es lo que se entrega.</p></div><PruebaFirma /></div></section>
       <section className="lp-movil"><div className="lp-w"><img src="/web/movil.webp" width={390} height={780} alt="BIOadjudica en un celular" loading="lazy" /><div><h2>Llévala como app en el celular</h2><p>Ábrela en el navegador, elige «Agregar a pantalla de inicio» y queda instalada con su ícono, en Android o iPhone. Revisa un cierre en una reunión o marca un requisito desde la calle: tu equipo lo ve al instante en el computador.</p></div></div></section>
       <section className="lp-w lp-planes" id="planes"><h2>Un precio mensual que se paga fácil</h2><p>Sin contrato anual ni cobro por instalación. Precio final en pesos colombianos. Paga con {ep ? "tarjeta, PSE, efectivo, " : ""}Nequi o desde tu banco con llave Bre-B.</p>
         <div className="lp-pl">{PLANES.map((p) => <article key={p.key} className={p.destacado ? "des" : ""}><h3>{p.nombre}</h3><p className="para">{p.para}</p><p className="pre"><b>{money(p.precio)}</b> al mes</p><a className="lp-b" data-plan={p.key} href="#cuenta">Elegir {p.nombre}<ArrowRight size={20} aria-hidden /></a><ul>{incluye(p).map(([ok, t]) => <li key={t} className={ok ? "" : "no"}>{ok ? <Check size={18} aria-hidden /> : <Minus size={18} aria-hidden />}<span>{!ok && <span className="sr">No incluye: </span>}{t}</span></li>)}</ul></article>)}</div></section>

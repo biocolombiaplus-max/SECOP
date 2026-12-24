@@ -6,8 +6,15 @@ const U = process.argv[2], OUT = process.argv[3];
 const LIMPIO = ".guia,.guia-b,.demo-b{display:none!important}.main:has(.guia){padding-bottom:24px!important}*{caret-color:transparent!important}";
 const SOLO = LIMPIO + ".side{display:none!important}.shell{display:block!important}.main{padding:22px 26px!important;max-width:none!important}";
 const datos = {};
+/** Una firma de ejemplo, dibujada con el puntero. */
+const TRAZOS = [[46, (t) => [0.16 + 0.2 * t + 0.075 * Math.sin(t * 15), 0.42 - 0.28 * Math.sin(t * 3.1) * Math.cos(t * 9)]], [60, (t) => [0.36 + 0.4 * t, 0.45 + 0.13 * Math.sin(t * 26) * (1 - t * 0.7)]], [26, (t) => [0.2 + 0.62 * t, 0.7 - 0.1 * t + 0.05 * Math.sin(t * 4)]]];
+async function firma(p) {
+  await p.click('button:has-text("Firmar con el dedo")'); await p.waitForSelector(".fm-d[open] canvas");
+  const b = await p.locator(".fm-d canvas").boundingBox();
+  for (const [n, f] of TRAZOS) for (let i = 0; i < n; i++) { const [x, y] = f(i / (n - 1)); await p.mouse.move(b.x + x * b.width, b.y + y * b.height); if (!i) await p.mouse.down(); if (i === n - 1) await p.mouse.up(); }
+}
 
-async function foto(p, n, { url, h = 700, antes, pins = [], desde, css = SOLO, w, margen = 16 }) {
+async function foto(p, n, { url, h = 700, antes, pins = [], desde, css = SOLO, w, margen = 16, x: x0 = 0, y: yy }) {
   if (url) await p.goto(U + url, { waitUntil: "networkidle" });
   if (css) await p.addStyleTag({ content: css });
   if (antes) await antes(p);
@@ -15,17 +22,17 @@ async function foto(p, n, { url, h = 700, antes, pins = [], desde, css = SOLO, w
   await p.evaluate(() => { const w = document.createTreeWalker(document.body, 4); while (w.nextNode()) w.currentNode.nodeValue = w.currentNode.nodeValue.replace(/^NTERVENTOR/, "INTERVENTOR"); });
   await p.waitForTimeout(500);
   const vp = p.viewportSize(), ancho = w ?? vp.width;
-  const y0 = desde ? Math.max(0, (await p.locator(desde).first().boundingBox()).y + (await p.evaluate(() => scrollY)) - margen) : 0;
+  const y0 = yy ?? (desde ? Math.max(0, (await p.locator(desde).first().boundingBox()).y + (await p.evaluate(() => scrollY)) - margen) : 0);
   const alto = Math.min(h, (await p.evaluate(() => document.documentElement.scrollHeight)) - y0);
   datos[n] = { w: ancho, h: alto, pins: [] };
   for (const s of pins) {
     const b = await p.locator(s).first().boundingBox({ timeout: 4000 }).catch(() => null);
     const y = b && b.y + (await p.evaluate(() => scrollY)) - y0;
     if (!b || y > alto - 8) console.log("SIN PIN", n, s, y);
-    else datos[n].pins.push([Math.round((1000 * b.x) / ancho) / 10, Math.round((1000 * y) / alto) / 10]);
+    else datos[n].pins.push([Math.round((1000 * (b.x - x0)) / ancho) / 10, Math.round((1000 * y) / alto) / 10]);
     if (!b || y > alto - 8) datos[n].pins.push(null);
   }
-  await p.screenshot({ path: `${OUT}/${n}.jpg`, type: "jpeg", quality: 74, fullPage: true, clip: { x: 0, y: y0, width: ancho, height: alto } });
+  await p.screenshot({ path: `${OUT}/${n}.jpg`, type: "jpeg", quality: 74, fullPage: true, clip: { x: x0, y: y0, width: ancho, height: alto } });
 }
 
 (async () => {
@@ -43,6 +50,10 @@ async function foto(p, n, { url, h = 700, antes, pins = [], desde, css = SOLO, w
     await intenta("m2", () => foto(m, "m2", { url: "/oportunidades", h: 780, css: LIMPIO }));
     await intenta("m3", () => foto(m, "m3", { url: "/inicio", h: 780, css: LIMPIO, antes: (x) => x.click(".menu-b") }));
     const q = await (await b.newContext({ viewport: { width: 390, height: 780 }, deviceScaleFactor: 2 })).newPage();
+    await intenta("m4", async () => {
+      await m.goto(U + "/generador", { waitUntil: "networkidle" }); await m.locator(".list a.li").first().click(); await m.waitForURL("**/generador/*"); await m.waitForLoadState("networkidle"); await m.addStyleTag({ content: LIMPIO });
+      await firma(m); await foto(m, "m4", { css: "", h: 780 });
+    });
     await intenta("m0", () => foto(q, "m0", { url: "/", h: 780, css: "" }));
     const l = await (await b.newContext({ viewport: { width: 1060, height: 800 }, deviceScaleFactor: 2 })).newPage();
     await intenta("cuenta", () => foto(l, "cuenta", { url: "/?plan=profesional", h: 720, css: "", desde: "#cuenta", margen: 0, pins: [".lp-seg", "[name=name]", "[name=datos]", ".lp-form button"] }));
@@ -79,7 +90,15 @@ async function foto(p, n, { url, h = 700, antes, pins = [], desde, css = SOLO, w
     const ya = p.locator('.item a[href^="/generador/"]');
     if (await ya.count()) await ya.first().click(); else await p.locator('.item button:has-text("Generar")').first().click();
     await p.waitForURL("**/generador/*"); await p.waitForLoadState("networkidle");
-    await foto(p, "editor", { h: 760, pins: ["textarea", ".paper", ".msg", 'button:has-text("Descargar Word")'] });
+    await foto(p, "editor", { h: 760, pins: ["textarea", ".paper", 'button:has-text("Firmar con el dedo")', 'button:has-text("Descargar Word")'] });
+    await intenta("firma", async () => {
+      await firma(p); const d = await p.locator(".fm-d").boundingBox();
+      await p.addStyleTag({ content: "dialog::backdrop{background:#f1f3f9!important}" });
+      await foto(p, "firma", { css: "", x: d.x, y: d.y, w: d.width, h: d.height, pins: [".tintas", ".fm-d canvas", ".fm-b", ".fm-f .firmar"] });
+      await p.click(".fm-f .firmar"); await p.waitForSelector(".sgw img");
+    });
+    // El celular usa el mismo documento, ya firmado.
+    await intenta("firmado", async () => { const w = p.locator(".sgw"); await w.scrollIntoViewIfNeeded(); await p.addStyleTag({ content: ".paper{max-height:none!important;position:static!important}" }); await p.waitForTimeout(300); const c = await p.locator(".paper").boundingBox(), s = await w.boundingBox(), y = s.y + (await p.evaluate(() => scrollY)); await foto(p, "firmado", { css: "", x: c.x, y: y - 64, w: c.width, h: s.height + 80, pins: [".sgw img", ".sg-i"] }); });
   });
   await intenta("agenda", () => foto(p, "agenda", { url: "/agenda", h: 640, antes: async (x) => { await x.click('a:has-text("Mes siguiente")'); await x.waitForURL("**mes=**"); await x.waitForLoadState("networkidle"); await x.addStyleTag({ content: SOLO }); }, pins: [".top .btn", ".ev:not(.doc)", ".ev.doc"] }));
   await intenta("mercado", () => foto(p, "mercado", { url: "/mercado?q=reactivos+de+laboratorio&anio=2026", h: 900, pins: ["[name=q]", "[name=proveedor]", ".kpis", h2("Entidades que más compran"), h2("Proveedores que más venden")] }));
