@@ -1,4 +1,5 @@
 "use client";
+import { useBusqueda, useRastro } from "./volver";
 import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
 import { BookOpen, Bell, BrainCircuit, Building2, CalendarDays, FileText, FolderOpen, Home, KanbanSquare, LineChart, Menu, Search, Settings, SlidersHorizontal, Sparkles, Upload, Users, X } from "lucide-react";
@@ -12,7 +13,10 @@ type Accion = (p: Res, f: FormData) => Promise<Res>;
 const TABS: [string, string, typeof Home][] = [["/inicio", "Inicio", Home], ["/buscar", "Buscar", Search], ["/oportunidades", "Oportunidades", Sparkles], ["/postulaciones", "Postulaciones", KanbanSquare]];
 /** En computador, un menú lateral. En celular, barra inferior y el resto de secciones en «Más». */
 export function Sidebar({ brand, foot, nuevas, admin, empresa }: { brand: React.ReactNode; foot: React.ReactNode; nuevas: number; admin: boolean; empresa: string }) {
-  const path = usePathname(), [open, setOpen] = useState(false);
+  const path = usePathname(), [open, setOpen] = useState(false), busqueda = useBusqueda();
+  useRastro(empresa);
+  // «Buscar» devuelve a la última búsqueda; estando ya en ella, empieza de nuevo.
+  const ir = (href: string) => (href === "/buscar" && !path.startsWith("/buscar") ? busqueda : href);
   useEffect(() => setOpen(false), [path]);
   useEffect(() => {
     if (!open) return;
@@ -31,7 +35,7 @@ export function Sidebar({ brand, foot, nuevas, admin, empresa }: { brand: React.
       <div className="side-h">{brand}<button type="button" className="chip-e" onClick={() => setOpen(!open)} aria-label={`${empresa}: abrir el menú`}>{empresa}</button></div>
       <div className="side-c" id="menu-mas">
         <nav className="nav" aria-label="Principal">
-          {items.map(([href, label, I]) => <Link key={href} href={href} className={TABS.some(([h]) => h === href) ? "en-tab" : undefined} aria-current={en(href) ? "page" : undefined}><I size={18} strokeWidth={1.9} aria-hidden />{label}{href === "/oportunidades" && n}</Link>)}
+          {items.map(([href, label, I]) => <Link key={href} href={ir(href)} className={TABS.some(([h]) => h === href) ? "en-tab" : undefined} aria-current={en(href) ? "page" : undefined}><I size={18} strokeWidth={1.9} aria-hidden />{label}{href === "/oportunidades" && n}</Link>)}
         </nav>
         <a className="ayuda" href={manualEn(path)} target="_blank" rel="noreferrer"><BookOpen size={18} strokeWidth={1.9} aria-hidden />Manual de usuario</a>
         {foot}
@@ -39,7 +43,7 @@ export function Sidebar({ brand, foot, nuevas, admin, empresa }: { brand: React.
       {open && <button type="button" className="velo" aria-label="Cerrar el menú" onClick={() => setOpen(false)} />}
     </aside>
     <nav className="tabs" aria-label="Accesos rápidos">
-      {TABS.map(([href, label, I]) => <Link key={href} href={href} aria-current={en(href) && !open ? "page" : undefined} onClick={() => setOpen(false)}><I size={23} strokeWidth={1.9} aria-hidden /><span>{label}</span>{href === "/oportunidades" && n}</Link>)}
+      {TABS.map(([href, label, I]) => <Link key={href} href={ir(href)} aria-current={en(href) && !open ? "page" : undefined} onClick={() => setOpen(false)}><I size={23} strokeWidth={1.9} aria-hidden /><span>{label}</span>{href === "/oportunidades" && n}</Link>)}
       <button type="button" className="tab-m" aria-expanded={open} aria-controls="menu-mas" data-on={open || !enTab || undefined} onClick={() => setOpen(!open)}>{open ? <X size={23} aria-hidden /> : <Menu size={23} aria-hidden />}<span>Más</span></button>
     </nav></>;
 }

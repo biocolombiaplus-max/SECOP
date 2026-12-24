@@ -1,4 +1,4 @@
-import { BrainCircuit, ArrowLeft, Check, ExternalLink, FileText, FolderDown, Paperclip, Plus, Trash2 } from "lucide-react";
+import { BrainCircuit, Check, ExternalLink, FileText, FolderDown, Paperclip, Plus, Trash2 } from "lucide-react";
 import Link from "next/link";
 import { notFound } from "next/navigation";
 import { Confirm, Dialog, Form, Submit, Subir } from "@/components/client";
@@ -6,6 +6,7 @@ import { Cotizador } from "@/components/cotizador";
 import { Etapa } from "@/components/tablero";
 import { Hoja } from "@/components/ui";
 import { agregarItem, borrarBid, enlazarDoc, generar, guardarBid, guardarReqs, marcarItem, quitarItem } from "@/lib/actions";
+import { Volver } from "@/components/volver";
 import { ctx } from "@/lib/auth";
 import { getSetting, one, q } from "@/lib/db";
 import { estadoFirma } from "@/lib/docs/markup";
@@ -30,7 +31,7 @@ export default async function P({ params }: { params: Promise<{ id: string }> })
   const expSm = smmlv ? exp!.v / smmlv : null, expE = smmlv ? verificar("min", b.reqs.experiencia, expSm || null) : "sin";
   const fmt = (v: number | null | undefined, s?: string) => (v == null ? "Sin dato" : s === "$" ? money(v) : num(v) + (s === "%" ? " %" : ""));
   return <>
-    <Link className="back" href="/postulaciones"><ArrowLeft size={16} />Postulaciones</Link>
+    <Volver href="/postulaciones" />
     <header className="top"><div style={{ maxWidth: "74ch" }}><p className="small" style={{ margin: "0 0 6px" }}>{p.entidad} · {p.ref}</p><h1 style={{ fontSize: "clamp(20px,2.2vw,26px)", textWrap: "pretty" }}>{p.descripcion || p.nombre}</h1></div><div className="row"><Etapa id={id} stage={b.stage} /><Link className="btn ia-b" href={`/ia/nuevo?p=${encodeURIComponent(b.process_id)}`}><BrainCircuit size={17} aria-hidden />Analizar con IA</Link><a className="btn pri" href={`/api/expediente/${id}`}><FolderDown size={17} />Descargar expediente</a></div></header>
     <div className="split proc"><div className="stack">
       <section className="panel flush"><div className="between"><div><h2>Requisitos</h2><p className="mute small">Lista base según la modalidad. Compárala con el pliego y agrega lo que falte.</p></div><span className="strong num">{listos} de {items.length} listos</span></div>

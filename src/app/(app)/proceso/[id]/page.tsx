@@ -1,8 +1,9 @@
-import { ArrowLeft, BrainCircuit, Check, ExternalLink, FileDown, Share2, X } from "lucide-react";
+import { BrainCircuit, Check, ExternalLink, FileDown, Share2, X } from "lucide-react";
 import Link from "next/link";
 import { Suspense } from "react";
 import { Postular } from "@/components/postular";
 import { Empty, Hoja } from "@/components/ui";
+import { Volver } from "@/components/volver";
 import { ctx } from "@/lib/auth";
 import { one, q } from "@/lib/db";
 import { date, money, num, pct } from "@/lib/format";
@@ -22,7 +23,7 @@ export default async function P({ params }: { params: Promise<{ id: string }> })
   const compartir = [`*${p.entidad}*`, (p.descripcion || p.nombre).slice(0, 300), "", `Número: ${p.ref}`, p.precio && `Presupuesto: ${money(p.precio)}`, p.cierre && `Cierre: ${date(p.cierre, true)}`, p.url && `\n${p.url}`].filter((x) => typeof x === "string").join("\n");
   const datos: [string, React.ReactNode][] = [["Número", p.ref], ["Modalidad", p.modalidad], ["Tipo de contrato", p.tipo], ["Duración", p.duracion], ["Estado", [p.estado, p.fase].filter(Boolean).join(" · ")], ["Lugar", [p.ciudad, p.depto].filter(Boolean).join(", ")], ["NIT de la entidad", p.nit], ["Código UNSPSC", p.unspsc], ["Publicado", p.publicado && date(p.publicado)], ["Última actualización", p.actualizado && date(p.actualizado)], ["Ofertas recibidas", p.respuestas ? num(p.respuestas) : ""]];
   return <>
-    <Link className="back" href="/buscar"><ArrowLeft size={16} />Buscar procesos</Link>
+    <Volver href="/buscar" />
     <header style={{ marginBottom: 26 }}><p className="mute" style={{ marginBottom: 6 }}>{p.entidad}</p><h1 style={{ fontSize: "clamp(19px,2.4vw,28px)", maxWidth: "46ch", textWrap: "pretty" }}>{p.descripcion || p.nombre}</h1></header>
     <div className="split proc">
       <div className="stack">

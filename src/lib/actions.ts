@@ -131,7 +131,7 @@ export async function entrarDemo(_: Res): Promise<Res> {
   if (!(await maybeCtx())?.company.demo) {
     if (await excede(`demo|${await ipDe()}`, 8)) return { error: "Ya abriste varios demos. Espera 15 minutos." };
     try { const d = await crearDemo(); await startDemo(d.user, d.company); }
-    catch (e) { console.error("[demo]", e instanceof Error ? e.message : e); return { error: "El portal del SECOP está lento en este momento. Intenta de nuevo en un minuto." }; }
+    catch (e) { const m = e instanceof Error ? e.message : String(e); console.error("[demo]", m); return { error: m.startsWith("Hay muchas personas") ? m : "El portal del SECOP está lento en este momento. Intenta de nuevo en un minuto." }; }
   }
   redirect("/inicio");
 }

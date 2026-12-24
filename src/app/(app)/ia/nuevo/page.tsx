@@ -1,9 +1,10 @@
-import { ArrowLeft, FileDown } from "lucide-react";
+import { FileDown } from "lucide-react";
 import Link from "next/link";
 import { redirect } from "next/navigation";
 import { Suspense } from "react";
 import { PliegoForm } from "@/components/ia";
 import { Empty, Top } from "@/components/ui";
+import { Volver } from "@/components/volver";
 import { ctx } from "@/lib/auth";
 import { one, q } from "@/lib/db";
 import { categoria } from "@/lib/docs/templates";
@@ -27,7 +28,7 @@ export default async function P({ searchParams }: { searchParams: Promise<{ p?: 
   if (!p) return <Empty title="No encontramos este proceso" action={<Link className="btn" href="/buscar">Volver a buscar</Link>}>Puede que la entidad lo haya retirado o que su portal no responda ahora.</Empty>;
   const ds = (await q<{ file: string; name: string; category: string; bid_id: string | null }>("select f.id file,f.name,d.category,d.bid_id from documents d join files f on f.id=d.file_id where d.company_id=$1 and not d.archived and f.complete and (d.category=any($2::text[]) or (d.category='pliegos' and d.bid_id=$3)) order by d.created_at desc", [company.id, MIAS, bid?.id ?? null])).filter((d) => LEGIBLE.test(d.name));
   const pliegos = ds.filter((d) => d.category === "pliegos");
-  return <><Link className="back" href={`/proceso/${encodeURIComponent(pid)}`}><ArrowLeft size={16} />Volver al proceso</Link><Top title="Analizar el pliego con IA">{p.entidad} · {corto(p.descripcion || p.nombre)}</Top>
+  return <><Volver href={`/proceso/${encodeURIComponent(pid)}`} /><Top title="Analizar el pliego con IA">{p.entidad} · {corto(p.descripcion || p.nombre)}</Top>
     <div className="two ia-dos"><section className="panel"><h2>1. Descarga el pliego</h2><p>El SECOP solo entrega los archivos a personas. Pulsa el pliego y guárdalo en tu equipo o celular.</p><Suspense fallback={<div className="load"><i /></div>}><Lista p={p} /></Suspense></section>
       <section className="panel"><h2>2. Súbelo y listo</h2><p>La IA lo lee completo y lo compara con tu empresa.</p><PliegoForm pid={pid} bidId={bid?.id} pliegos={pliegos.slice(0, 8).map(({ file, name }) => ({ file, name }))} mias={ds.filter((d) => d.category !== "pliegos").slice(0, 4).map((d) => ({ file: d.file, name: d.name, tipo: categoria(d.category) }))} /></section></div></>;
 }

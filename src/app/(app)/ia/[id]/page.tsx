@@ -1,10 +1,11 @@
-import { AlertTriangle, ArrowDown, ArrowLeft, ArrowUp, FileDown, Minus, RefreshCw, Trash2 } from "lucide-react";
+import { AlertTriangle, ArrowDown, ArrowUp, FileDown, Minus, RefreshCw, Trash2 } from "lucide-react";
 import Link from "next/link";
 import { notFound } from "next/navigation";
 import { Confirm, Form } from "@/components/client";
 import { Leyendo } from "@/components/ia";
 import { Postular } from "@/components/postular";
 import { borrarAnalisis, observacionesIA, pasarRequisitos, preguntarIA } from "@/lib/actions";
+import { Volver } from "@/components/volver";
 import { ctx } from "@/lib/auth";
 import { one } from "@/lib/db";
 import { date, money, moneyShort, num } from "@/lib/format";
@@ -19,7 +20,7 @@ export default async function P({ params, searchParams }: { params: Promise<{ id
   const { company } = await ctx(), { id } = await params, sp = await searchParams;
   const a = tieneIA(company) && /^[0-9a-f-]{36}$/i.test(id) ? await one<Analisis & { viejo: boolean }>("select *,updated_at<now()-interval '6 minutes' as viejo from analyses where id=$1 and company_id=$2", [id, company.id]) : undefined;
   if (!a) notFound();
-  const p = a.process, otra = `/ia/nuevo?otra=1&p=${encodeURIComponent(a.process_id)}`, volver = <Link className="back" href="/ia"><ArrowLeft size={16} />Pliegos con IA</Link>;
+  const p = a.process, otra = `/ia/nuevo?otra=1&p=${encodeURIComponent(a.process_id)}`, volver = <Volver href="/ia" />;
   const cab = <header className="top"><div style={{ maxWidth: "70ch" }}><p className="small mute" style={{ margin: "0 0 6px" }}>{p.entidad}{p.ref && ` · ${p.ref}`}</p><h1 className="ia-h">{p.descripcion || p.nombre}</h1></div>{a.state === "listo" && <div className="row"><a className="btn" href={`/api/analisis/${id}`}><FileDown size={17} aria-hidden />Descargar informe</a></div>}</header>;
   if (a.state === "leyendo" && !a.viejo) return <>{volver}{cab}<Leyendo paso={a.step} /></>;
   if (a.state !== "listo" || !a.result) return <>{volver}{cab}<section className="panel empty"><h2>No pudimos terminar el análisis</h2><p>{a.error || "La lectura tardó demasiado. Prueba solo con el pliego de condiciones, sin los anexos."}</p><div className="row"><Link className="btn pri" href={otra}>Intentar de nuevo</Link><Link className="btn" href="/ia">Revisar la conexión</Link></div></section></>;

@@ -278,3 +278,10 @@ dialog.vis { position: fixed; inset: 0; width: 100%; max-width: none; height: 10
 .vis-i { min-height: 60dvh; display: grid; place-content: center; justify-items: center; text-align: center; gap: 12px; padding: 24px; color: var(--ink2); overflow-wrap: anywhere; } .vis-i svg { color: var(--brand); } .vis-i b { color: var(--ink); font-size: 17px; } .vis-i p { max-width: 34ch; } .vis-g { width: 34px; height: 34px; border-radius: 50%; border: 3px solid var(--line2); border-top-color: var(--brand); animation: gira 1s linear infinite; }
 .vis footer { background: var(--panel); border-top: 1px solid var(--line); padding: 12px 16px calc(12px + env(safe-area-inset-bottom)); display: grid; gap: 8px; text-align: center; } .vis footer > div { display: flex; gap: 10px; } .vis footer .btn { flex: 1; min-height: 52px; font-size: 16.5px; justify-content: center; } .vis footer small, .vis footer p { color: var(--mute); font-size: 13.5px; }
 .subs { list-style: none; margin: 0; padding: 0; display: grid; gap: 8px; } .subs li { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 6px; align-items: center; } .adj { overflow-wrap: anywhere; flex-wrap: nowrap; } .doc-op { max-height: 260px; overflow: auto; margin: 0; }
+
+/* «Volver» siempre a la vista en el celular */
+@media (max-width: 860px) {
+  a.back { position: fixed; z-index: 31; top: env(safe-area-inset-top); left: 6px; height: 56px; margin: 0 !important; padding: 0 16px 0 8px; display: flex; align-items: center; gap: 6px; font-size: 17px; font-weight: 620; color: var(--brand-ink); text-decoration: none; } a.back svg { width: 23px; height: 23px; } a.back:active { opacity: .6; }
+  .between > a.back + * { margin-left: auto; }
+  .shell:has(a.back) .side-h .chip-e { display: none; } .shell:has(a.back) .side-h .brand { margin-left: auto; }
+}
