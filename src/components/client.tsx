@@ -87,38 +87,45 @@ export async function subir(file: File, progreso?: (p: number) => void): Promise
   return id;
 }
 export function Subir({ categorias, category, itemId, bidId, onDone }: { categorias: { key: string; label: string; dias?: number }[]; category?: string; itemId?: string; bidId?: string; onDone?: () => void }) {
-  const [files, setFiles] = useState<File[]>([]), [r, setR] = useState<Res>({}), [p, setP] = useState<number | null>(null), [cat, setCat] = useState(category || "otros");
+  const [files, setFiles] = useState<{ f: File; n: string }[]>([]), [r, setR] = useState<Res>({}), [p, setP] = useState<{ i: number; x: number } | null>(null), [cat, setCat] = useState(category || "otros");
   const [issued, setIssued] = useState(""), [expires, setExpires] = useState(""), [over, setOver] = useState(false);
   const router = useRouter(), dias = categorias.find((c) => c.key === cat)?.dias;
   const sugerir = (fecha: string, d?: number) => { if (fecha && d) { const x = new Date(`${fecha}T12:00:00Z`); x.setUTCDate(x.getUTCDate() + d); setExpires(x.toISOString().slice(0, 10)); } };
+  // Lo nuevo se suma a lo ya elegido. En el celular todas las fotos se llaman igual: se comparan también por peso y fecha.
+  const agregar = (l: FileList | null) => { const xs = [...(l ?? [])]; setR({}); setFiles((a) => [...a, ...xs.filter((x) => !a.some(({ f }) => f.name === x.name && f.size === x.size && f.lastModified === x.lastModified)).map((f) => ({ f, n: f.name.replace(/\.[^.]+$/, "") }))].slice(0, 20)); };
   async function enviar(e: React.FormEvent<HTMLFormElement>) {
     e.preventDefault();
     if (!files.length) return setR({ error: "Elige un archivo." });
-    const f = new FormData(e.currentTarget);
-    setR({}); setP(0);
+    let hechos = 0; setR({});
     try {
-      for (const file of files) {
-        const d: NuevoDoc = { fileId: await subir(file, setP), name: (files.length === 1 && String(f.get("name") || "")) || file.name.replace(/\.[^.]+$/, ""), category: cat, issued, expires, bidId, itemId };
+      for (const { f, n } of files) {
+        const i = hechos + 1; setP({ i, x: 0 });
+        const d: NuevoDoc = { fileId: await subir(f, (x) => setP({ i, x })), name: n || f.name.replace(/\.[^.]+$/, ""), category: cat, issued, expires, bidId, itemId, suma: hechos > 0 };
         const x = await registrarDoc(d);
         if (x.error) throw new Error(x.error);
+        hechos++;
       }
       setFiles([]); setR({ ok: files.length === 1 ? "Documento guardado" : `${files.length} documentos guardados` }); router.refresh(); onDone?.();
-    } catch (x) { setR({ error: x instanceof Error ? x.message : "La subida falló." }); } finally { setP(null); }
+    } catch (x) {
+      // Los que ya subieron no se repiten al intentar de nuevo.
+      setFiles((a) => a.slice(hechos)); if (hechos) router.refresh();
+      setR({ error: `${hechos ? `${hechos === 1 ? "Se guardó 1 documento" : `Se guardaron ${hechos} documentos`}. Falta el resto: ` : ""}${x instanceof Error ? x.message : "La subida falló."}` });
+    } finally { setP(null); }
   }
   return (
     <form className="stack-s" onSubmit={enviar}>
-      <label className={`drop ${over ? "over" : ""}`} onDragOver={(e) => { e.preventDefault(); setOver(true); }} onDragLeave={() => setOver(false)} onDrop={(e) => { e.preventDefault(); setOver(false); setFiles([...e.dataTransfer.files].slice(0, itemId ? 1 : 20)); }}>
-        <Upload size={22} style={{ margin: "0 auto 4px" }} /><span className="strong">{files.length ? files.map((f) => f.name).join(", ") : "Elige un archivo o arrástralo aquí"}</span><span className="help">PDF, Word, Excel, imágenes o ZIP de hasta 60 MB</span>
-        <input type="file" multiple={!itemId} aria-label="Archivo" onChange={(e) => setFiles([...(e.target.files ?? [])])} />
+      <label className={`drop ${over ? "over" : ""}`} onDragOver={(e) => { e.preventDefault(); setOver(true); }} onDragLeave={() => setOver(false)} onDrop={(e) => { e.preventDefault(); setOver(false); agregar(e.dataTransfer.files); }}>
+        <Upload size={22} style={{ margin: "0 auto 4px" }} /><span className="strong">{files.length ? "Agregar otro archivo" : "Elige uno o varios archivos"}</span><span className="help">PDF, Word, Excel, imágenes o ZIP de hasta 60 MB</span>
+        <input type="file" multiple aria-label="Archivo" disabled={p != null} onChange={(e) => { agregar(e.target.files); e.target.value = ""; }} />
       </label>
+      {files.length > 0 && <ul className="subs" aria-label="Archivos elegidos">{files.map(({ f, n }, i) => <li key={`${f.name}${f.size}${f.lastModified}`}><input className="in" value={n} aria-label={`Nombre del documento ${i + 1}`} onChange={(e) => setFiles((a) => a.map((x) => (x.f === f ? { f, n: e.target.value } : x)))} /><button type="button" className="btn quiet icon" disabled={p != null} aria-label={`Quitar ${n || f.name}`} onClick={() => setFiles((a) => a.filter((x) => x.f !== f))}><X size={18} aria-hidden /></button></li>)}</ul>}
       <div className="grid-f">
-        {files.length <= 1 && <label className="field full"><span>Nombre</span><input name="name" key={files[0]?.name} defaultValue={files[0]?.name.replace(/\.[^.]+$/, "")} /></label>}
         <label className="field full"><span>Categoría</span><select value={cat} onChange={(e) => { setCat(e.target.value); sugerir(issued, categorias.find((c) => c.key === e.target.value)?.dias); }}>{categorias.map((c) => <option key={c.key} value={c.key}>{c.label}</option>)}</select></label>
         <label className="field"><span>Fecha de expedición</span><input type="date" value={issued} onChange={(e) => { setIssued(e.target.value); sugerir(e.target.value, dias); }} /></label>
         <label className="field"><span>Vence</span><input type="date" value={expires} onChange={(e) => setExpires(e.target.value)} /><small>{dias ? `Sugerimos ${dias} días. Ajusta según el pliego.` : "Te avisamos por correo antes de esta fecha."}</small></label>
       </div>
-      {p != null && <div className="bar" role="progressbar" aria-valuenow={p} aria-label="Progreso de la subida"><i style={{ width: `${p}%` }} /></div>}
-      <Msg r={r} /><div><button className="btn pri" disabled={p != null}>{p != null ? `Subiendo ${p} %` : "Guardar documento"}</button></div>
+      {p != null && <div className="bar" role="progressbar" aria-valuenow={p.x} aria-label="Progreso de la subida"><i style={{ width: `${p.x}%` }} /></div>}
+      <Msg r={r} /><div><button className="btn pri" disabled={p != null}>{p != null ? `Subiendo ${files.length > 1 ? `${p.i} de ${files.length}, ` : ""}${p.x} %` : files.length > 1 ? `Guardar ${files.length} documentos` : "Guardar documento"}</button></div>
     </form>
   );
 }

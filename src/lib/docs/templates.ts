@@ -312,7 +312,7 @@ const BASE: Requisito[] = [
   { title: "Antecedentes disciplinarios", hint: "Procuraduría: empresa y representante.", category: "disciplinarios" },
   { title: "Antecedentes judiciales y medidas correctivas", hint: "Policía Nacional: representante legal.", category: "judiciales" },
   { title: "Declaración de no inhabilidades", hint: "Se genera con tus datos.", template: "inhabilidades" },
-  { title: "Experiencia del proponente", hint: "Relación de contratos con sus certificaciones.", template: "experiencia" },
+  { title: "Experiencia del proponente", hint: "Relación de contratos con sus certificaciones.", template: "experiencia", category: "experiencia" },
   { title: "Propuesta económica", hint: "Completa primero el cotizador de esta postulación.", template: "propuesta_economica" },
 ];
 const RUP: Requisito[] = [

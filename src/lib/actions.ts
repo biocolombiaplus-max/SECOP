@@ -290,10 +290,10 @@ export async function postular(_: Res, f: F): Promise<Res> {
         on conflict(company_id,process_id) do update set updated_at=now() returning id`, [c.company.id, pid, JSON.stringify(p), p.cierre, c.user.id]))!.id;
       let i = 0;
       for (const r of requisitos(p.modalidad)) {
-        // Si ya hay un documento vigente de esa categoría, queda enlazado y listo.
-        const d = r.category && r.category !== "pliegos" ? await one<{ id: string }>(
-          "select id from documents where company_id=$1 and category=$2 and not archived and bid_id is null and (coalesce(expires_at,'')='' or expires_at>=$3) order by created_at desc limit 1", [c.company.id, r.category, today()]) : undefined;
-        await q("insert into bid_items(bid_id,title,hint,category,template_key,position,document_id,done) values($1,$2,$3,$4,$5,$6,$7,$8)", [id, r.title, r.hint, r.category ?? null, r.template ?? null, i++, d?.id ?? null, !!d]);
+        // Si ya hay un documento vigente de esa categoría, queda enlazado y listo. De experiencia van todos los certificados, y queda por marcar porque falta la relación de contratos.
+        const ds = r.category && r.category !== "pliegos" ? await q<{ id: string }>(
+          "select id from documents where company_id=$1 and category=$2 and not archived and bid_id is null and (coalesce(expires_at,'')='' or expires_at>=$3) order by created_at desc limit $4", [c.company.id, r.category, today(), r.category === "experiencia" ? 40 : 1]) : [];
+        await q("insert into bid_items(bid_id,title,hint,category,template_key,position,document_id,done,extra) values($1,$2,$3,$4,$5,$6,$7,$8,$9::uuid[])", [id, r.title, r.hint, r.category ?? null, r.template ?? null, i++, ds[0]?.id ?? null, ds.length > 0 && !r.template, ds.slice(1).map((x) => x.id)]);
       }
       await evento(id, c, "Creó la postulación");
       await q("update hits set state='vista' where company_id=$1 and process_id=$2", [c.company.id, pid]);
@@ -378,16 +378,20 @@ export async function quitarItem(f: F) {
   await q("delete from bid_items where id=$1", [i.id]);
   revalidatePath(`/postulaciones/${i.bid_id}`);
 }
+/** Un requisito puede llevar varios documentos: el primero y los adicionales. */
+const fijarDocs = (item: string, ids: string[]) => q("update bid_items set document_id=$2,extra=$3::uuid[],done=$4 where id=$1", [item, ids[0] ?? null, ids.slice(1), ids.length > 0]);
 export async function enlazarDoc(f: F) {
-  const c = await ctxDemo(), i = await itemDe(c, t(f, "id")), d = t(f, "document_id");
+  const c = await ctxDemo(), i = await itemDe(c, t(f, "id")), ds = f.getAll("document_id").map(String).filter(uuid).slice(0, 60);
   if (!i) return;
-  const ok = uuid(d) && (await one("select 1 from documents where id=$1 and company_id=$2", [d, c.company.id]));
-  await q("update bid_items set document_id=$2,done=$3 where id=$1", [i.id, ok ? d : null, !!ok]);
+  const ok = ds.length ? (await q<{ id: string }>("select id from documents where id=any($1::uuid[]) and company_id=$2", [ds, c.company.id])).map((x) => x.id) : [];
+  await fijarDocs(i.id, ds.filter((x) => ok.includes(x)));
   revalidatePath(`/postulaciones/${i.bid_id}`);
 }
 
 // ---------- Documentos ----------
-export interface NuevoDoc { fileId: string; name: string; category: string; issued?: string; expires?: string; bidId?: string; itemId?: string }
+export interface NuevoDoc { fileId: string; name: string; category: string; issued?: string; expires?: string; bidId?: string; itemId?: string; suma?: boolean }
+/** De estos solo sirve el más reciente: subir uno nuevo reemplaza al anterior. */
+const UNICOS = ["camara", "rut", "rup"];
 export async function registrarDoc(d: NuevoDoc): Promise<Res> {
   const c = await ctx();
   try {
@@ -397,7 +401,10 @@ export async function registrarDoc(d: NuevoDoc): Promise<Res> {
     const r = (await one<{ id: string }>("insert into documents(company_id,bid_id,file_id,name,category,issued_at,expires_at) values($1,$2,$3,$4,$5,$6,$7) returning id", [
       c.company.id, bid, d.fileId, d.name.trim().slice(0, 200) || "Documento", d.category || "otros", d.issued || null, d.expires || null]))!;
     if (item) {
-      await q("update bid_items set document_id=$2,done=true where id=$1", [item.id, r.id]);
+      // Se conservan los que ya estaban, menos los vencidos.
+      const antes = UNICOS.includes(d.category) && !d.suma ? [] : (await q<{ id: string }>(`select d.id from bid_items i join documents d on d.id=i.document_id or d.id=any(i.extra)
+        where i.id=$1 and (coalesce(d.expires_at,'')='' or d.expires_at>=$2) order by d.id<>i.document_id, array_position(i.extra,d.id)`, [item.id, today()])).map((x) => x.id);
+      await fijarDocs(item.id, [...antes, r.id]);
       await evento(item.bid_id, c, `Adjuntó «${d.name}» en ${item.title}`);
     }
     revalidatePath("/", "layout");

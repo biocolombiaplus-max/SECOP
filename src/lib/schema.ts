@@ -95,6 +95,8 @@ create index if not exists notices_vivos on notices(abierto,first_seen desc);
 create table if not exists rivals(
   id uuid primary key default gen_random_uuid(), company_id uuid not null references companies(id) on delete cascade,
   nit text not null, name text not null, created_at timestamptz not null default now(), unique(company_id,nit));
+alter table bid_items add column if not exists extra uuid[] not null default '{}';
+update bid_items set category='experiencia' where category is null and template_key='experiencia';
 alter table companies add column if not exists ai_key text;
 alter table companies add column if not exists ai_tail text;
 create table if not exists analyses(
