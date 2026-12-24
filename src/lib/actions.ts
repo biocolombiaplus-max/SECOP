@@ -22,7 +22,9 @@ import { DEPARTAMENTOS, codigoUnspsc, filtrosDeParams, type Proceso } from "./se
 import { ETAPAS } from "./etapas";
 import { aprobar, avisar, crearPago, datosLlave, pago, pagoRenovacion, sesionEpayco, tokenEpayco } from "./pagos";
 import { nitValido } from "./competencia";
-import { PLANES, limite, planDe, tieneFirma, type Ventas } from "./planes";
+import { IAError, modelos } from "./gemini";
+import { LEGIBLE, MIAS, cartaObservaciones, nuevos, preguntar, procesar, type Analisis, type FuenteIA } from "./ia";
+import { PLANES, limite, planDe, tieneFirma, tieneIA, type Ventas } from "./planes";
 
 export interface Res { ok?: string; error?: string }
 type F = FormData;
@@ -474,6 +476,95 @@ export async function quitarFirma(id: string, espacio: number): Promise<Res> {
   if (r.bid_id) await evento(r.bid_id, c, `Quitó una firma de «${r.title}»`);
   revalidatePath("/", "layout");
   return { ok: "Firma quitada" };
+}
+// ---------- Pliegos con IA ----------
+const SIN_IA = "La lectura de pliegos con IA está en los planes Profesional y Agencia.";
+const analisisDe = (c: Ctx, id: string) => (uuid(id) ? one<Analisis>("select * from analyses where id=$1 and company_id=$2", [id, c.company.id]) : undefined);
+export async function conectarIA(_: Res, f: F): Promise<Res> {
+  const c = await ctx(), k = t(f, "llave", 300).replace(/\s+/g, "");
+  if (!tieneIA(c.company)) return { error: SIN_IA };
+  if (!/^[\w.-]{20,}$/.test(k)) return { error: "Esa no parece una llave completa. Usa el botón de copiar de AI Studio y pégala aquí." };
+  try {
+    await modelos(k);
+    await q("update companies set ai_key=$2,ai_tail=$3 where id=$1", [c.company.id, encrypt(k), k.slice(-4)]);
+    revalidatePath("/ia", "layout");
+    return { ok: "Listo. Gemini quedó conectado." };
+  } catch (e) { return fallo(e); }
+}
+export async function quitarIA(_: F) {
+  const c = await ctx();
+  await q("update companies set ai_key=null,ai_tail=null where id=$1", [c.company.id]);
+  revalidatePath("/ia", "layout");
+}
+/** Recibe los archivos ya subidos, deja el análisis en marcha y sigue trabajando aunque la persona cierre la página. */
+export async function analizarPliego(pid: string, pliegos: string[], mias: string[]): Promise<Res> {
+  const c = await ctx();
+  let id: string;
+  try {
+    if (!tieneIA(c.company)) return { error: SIN_IA };
+    if (!(c.company as unknown as { ai_key: string | null }).ai_key) return { error: "Primero conecta tu llave de Gemini." };
+    pid = String(pid).slice(0, 80);
+    const p = (await one<{ data: Proceso }>("select data from bids where company_id=$1 and process_id=$2", [c.company.id, pid]))?.data ?? (await traer([pid]))[0] ?? (await one<{ data: Proceso }>("select data from hits where company_id=$1 and process_id=$2", [c.company.id, pid]))?.data;
+    if (!p) return { error: "No encontramos este proceso en su portal." };
+    const ids = [...pliegos, ...mias].filter((x) => typeof x === "string" && uuid(x));
+    const fs = ids.length ? await q<{ file: string; name: string; category: string }>("select f.id file,f.name,d.category from documents d join files f on f.id=d.file_id where d.company_id=$1 and f.complete and f.id=any($2::uuid[])", [c.company.id, ids]) : [];
+    const src = fs.filter((x) => LEGIBLE.test(x.name)).map((x): FuenteIA => ({ file: x.file, name: x.name, mio: mias.includes(x.file) })).filter((x) => !x.mio || MIAS.includes(fs.find((y) => y.file === x.file)!.category));
+    const del = src.filter((x) => !x.mio);
+    if (!del.length) return { error: "Sube el pliego en PDF o Word. Si viene en ZIP, descomprímelo primero." };
+    if (del.length > 5 || src.length > 9) return { error: "Elige máximo 5 archivos del proceso y 4 de tu empresa." };
+    const r = await one<{ id: string }>(`insert into analyses(company_id,process_id,process,sources,step) values($1,$2,$3::jsonb,$4::jsonb,'Enviando el pliego a Gemini')
+      on conflict(company_id,process_id) do update set process=excluded.process,sources=excluded.sources,step=excluded.step,state='leyendo',error='',created_at=now(),updated_at=now()
+      where analyses.state<>'leyendo' or analyses.updated_at<now()-interval '6 minutes' returning id`, [c.company.id, pid, JSON.stringify(p), JSON.stringify(src)]);
+    if (!r) return { error: "Este pliego ya se está leyendo. Espera a que termine." };
+    id = r.id;
+    after(() => procesar(id));
+  } catch (e) { return fallo(e); }
+  redirect(`/ia/${id}`);
+}
+export async function preguntarIA(_: Res, f: F): Promise<Res> {
+  const c = await ctx(), a = await analisisDe(c, t(f, "id")), x = t(f, "pregunta", 500);
+  if (!tieneIA(c.company)) return { error: SIN_IA };
+  if (!a || a.state !== "listo") return { error: "Este análisis todavía no está listo." };
+  if (x.length < 4) return { error: "Escribe tu pregunta." };
+  try {
+    const r = await preguntar(a, x);
+    await q("update analyses set chat=chat||$2::jsonb where id=$1", [a.id, JSON.stringify([{ q: x, a: r }])]);
+    refresh();
+    return {};
+  } catch (e) { if (!(e instanceof IAError)) console.error("Pregunta", e); return e instanceof IAError ? fallo(e) : { error: "No pudimos responder. Intenta de nuevo." }; }
+}
+/** Lleva a la postulación lo que pide el pliego y todavía no estaba en su lista. */
+export async function pasarRequisitos(_: Res, f: F): Promise<Res> {
+  const c = await ctxDemo(), a = await analisisDe(c, t(f, "id"));
+  if (!a?.result) return { error: "Este análisis todavía no está listo." };
+  const b = await one<{ id: string; reqs: Record<string, number> }>("select id,reqs from bids where company_id=$1 and process_id=$2", [c.company.id, a.process_id]);
+  if (!b) return { error: "Primero crea la postulación con el botón «Postularme»." };
+  try {
+    const hay = await q<{ title: string; category: string | null; position: number }>("select title,category,position from bid_items where bid_id=$1", [b.id]), xs = nuevos(a.result.l, hay);
+    let n = Math.max(0, ...hay.map((x) => x.position)) + 1;
+    for (const r of xs) await q("insert into bid_items(bid_id,title,hint,category,position) values($1,$2,$3,$4,$5)", [b.id, r.titulo, `${r.detalle}${r.pagina ? ` Página ${r.pagina}.` : ""}`.slice(0, 600), r.categoria, n++]);
+    const ind = Object.fromEntries(Object.entries(a.result.l.indicadores).filter(([, v]) => v != null));
+    await q("update bids set reqs=reqs||$2::jsonb where id=$1", [b.id, JSON.stringify(ind)]);
+    await evento(b.id, c, `Pasó ${xs.length} requisitos del pliego leído con IA`);
+  } catch (e) { return fallo(e); }
+  redirect(`/postulaciones/${b.id}`);
+}
+export async function observacionesIA(_: Res, f: F): Promise<Res> {
+  const c = await ctxDemo(), a = await analisisDe(c, t(f, "id"));
+  if (!a?.result?.l.observaciones.length) return { error: "Este análisis no tiene observaciones para enviar." };
+  if (c.company.demo && await llenoDemo("generated", c)) return { error: LLENO };
+  let id: string;
+  try {
+    const b = await one<BidRow & { id: string }>("select * from bids where company_id=$1 and process_id=$2", [c.company.id, a.process_id]);
+    const v = valores(c.company, [], b ?? { data: a.process, offer_value: null, lines: [] }), p = PLANTILLAS.find((x) => x.key === "observaciones")!;
+    id = (await one<{ id: string }>("insert into generated(company_id,bid_id,template_key,title,body) values($1,$2,$3,$4,$5) returning id", [c.company.id, b?.id ?? null, p.key, p.name, rellenar(cartaObservaciones(a.result.l, p.body), v)]))!.id;
+  } catch (e) { return fallo(e); }
+  redirect(`/generador/${id}`);
+}
+export async function borrarAnalisis(f: F) {
+  const c = await ctx();
+  if (uuid(t(f, "id"))) await q("delete from analyses where id=$1 and company_id=$2", [t(f, "id"), c.company.id]);
+  redirect("/ia");
 }
 // ---------- Competidores ----------
 export async function seguirCompetidor(_: Res, f: F): Promise<Res> {

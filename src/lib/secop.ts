@@ -216,6 +216,8 @@ export const mediana = (v: number[]) => {
   return o.length % 2 ? o[m] : (o[m - 1] + o[m]) / 2;
 };
 
+const cuartil = (v: number[], p: number) => (v.length ? [...v].sort((a, b) => a - b)[Math.round((v.length - 1) * p)] : null);
+
 /** A qué porcentaje del presupuesto se ha adjudicado en procesos comparables. */
 export async function historialPrecios(p: Proceso) {
   const clase = p.unspsc.slice(0, 4);
@@ -231,7 +233,7 @@ export async function historialPrecios(p: Proceso) {
   const prov = new Map<string, number>();
   for (const c of casos) if (c.proveedor) prov.set(c.proveedor, (prov.get(c.proveedor) ?? 0) + 1);
   return {
-    ambito, casos: rel.length, mediana: mediana(rel), ofertas: mediana(casos.map((c) => c.respuestas).filter((x) => x > 0)),
+    ambito, total: casos.length, casos: rel.length, mediana: mediana(rel), bajo: cuartil(rel, 0.25), alto: cuartil(rel, 0.75), ofertas: mediana(casos.map((c) => c.respuestas).filter((x) => x > 0)),
     proveedores: [...prov].sort((a, b) => b[1] - a[1]).slice(0, 5).map(([nombre, veces]) => ({ nombre, veces })),
   };
 }

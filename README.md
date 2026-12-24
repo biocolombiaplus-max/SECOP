@@ -8,6 +8,7 @@ Plataforma para encontrar, preparar y controlar licitaciones del SECOP II.
 | Alertas y oportunidades | Vigila el SECOP, envía correos y ordena lo encontrado por afinidad con la empresa |
 | Postulaciones | Tablero por etapas, lista de requisitos, cotizador, verificación de indicadores y expediente en ZIP |
 | Documentos | Archivo por empresa con vencimientos y avisos |
+| Pliegos con IA | Resumen, requisitos, probabilidad de ganar y plan de mejora, con la llave gratis de Gemini de cada empresa (planes Profesional y Agencia) |
 | Generar documentos | 19 plantillas y plantillas propias, con logo, en Word y PDF |
 | Mercado | Análisis de compradores y proveedores, contratos por vencer y aviso cuando un competidor firma (planes Profesional y Agencia) |
 | Mercado | Quién compra, quién vende y a qué porcentaje del presupuesto se adjudica |

@@ -1,7 +1,7 @@
 "use client";
 import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
-import { BookOpen, Bell, Building2, CalendarDays, FileText, FolderOpen, Home, KanbanSquare, LineChart, Menu, Search, Settings, SlidersHorizontal, Sparkles, Upload, Users, X } from "lucide-react";
+import { BookOpen, Bell, BrainCircuit, Building2, CalendarDays, FileText, FolderOpen, Home, KanbanSquare, LineChart, Menu, Search, Settings, SlidersHorizontal, Sparkles, Upload, Users, X } from "lucide-react";
 import { manualEn } from "@/lib/manual";
 import { useActionState, useEffect, useRef, useState, useTransition } from "react";
 import { useFormStatus } from "react-dom";
@@ -22,7 +22,7 @@ export function Sidebar({ brand, foot, nuevas, admin, empresa }: { brand: React.
   }, [open]);
   const items: [string, string, typeof Home][] = [
     ["/inicio", "Inicio", Home], ["/buscar", "Buscar procesos", Search], ["/oportunidades", "Oportunidades", Sparkles], ["/alertas", "Alertas", Bell],
-    ["/postulaciones", "Postulaciones", KanbanSquare], ["/agenda", "Agenda", CalendarDays], ["/documentos", "Documentos", FolderOpen],
+    ["/ia", "Pliegos con IA", BrainCircuit], ["/postulaciones", "Postulaciones", KanbanSquare], ["/agenda", "Agenda", CalendarDays], ["/documentos", "Documentos", FolderOpen],
     ["/generador", "Generar documentos", FileText], ["/mercado", "Mercado", LineChart], ["/empresa", "Mi empresa", Building2], ...(admin ? [["/clientes", "Clientes", Users] as [string, string, typeof Home]] : []), ["/ajustes", "Ajustes", Settings],
   ];
   const en = (href: string) => path.startsWith(href) || (href === "/buscar" && path.startsWith("/proceso")), enTab = TABS.some(([h]) => en(h)), n = nuevas > 0 && <span className="count num">{nuevas > 999 ? "999+" : nuevas}</span>;

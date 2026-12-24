@@ -95,5 +95,12 @@ create index if not exists notices_vivos on notices(abierto,first_seen desc);
 create table if not exists rivals(
   id uuid primary key default gen_random_uuid(), company_id uuid not null references companies(id) on delete cascade,
   nit text not null, name text not null, created_at timestamptz not null default now(), unique(company_id,nit));
+alter table companies add column if not exists ai_key text;
+alter table companies add column if not exists ai_tail text;
+create table if not exists analyses(
+  id uuid primary key default gen_random_uuid(), company_id uuid not null references companies(id) on delete cascade,
+  process_id text not null, process jsonb not null, sources jsonb not null default '[]', state text not null default 'leyendo', step text not null default '',
+  result jsonb, chat jsonb not null default '[]', model text not null default '', error text not null default '',
+  created_at timestamptz not null default now(), updated_at timestamptz not null default now(), unique(company_id,process_id));
 create index if not exists companies_demo on companies(created_at) where demo;
 `;

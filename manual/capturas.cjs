@@ -104,6 +104,7 @@ async function foto(p, n, { url, h = 700, antes, pins = [], desde, css = SOLO, w
   await intenta("agenda", () => foto(p, "agenda", { url: "/agenda", h: 640, antes: async (x) => { await x.click('a:has-text("Mes siguiente")'); await x.waitForURL("**mes=**"); await x.waitForLoadState("networkidle"); await x.addStyleTag({ content: SOLO }); }, pins: [".top .btn", ".ev:not(.doc)", ".ev.doc"] }));
   await intenta("mercado", () => foto(p, "mercado", { url: "/mercado?q=reactivos+de+laboratorio&anio=2026", h: 900, pins: ["[name=q]", "[name=proveedor]", ".kpis", h2("Entidades que más compran"), h2("Proveedores que más venden")] }));
   await intenta("vencen", () => foto(p, "vencen", { url: "/mercado/vencen?q=reactivos%2C+laboratorio+cl%C3%ADnico&meses=6&min=100000000&pagina=2", h: 900, pins: ["[name=q]", "[name=meses]", ".ficha .hoja", ".ficha p a", '.ficha .btn:has-text("Avisarme")'] }));
+  await intenta("ia", async () => { await p.goto(U + "/ia"); await p.locator(".main .li").first().click(); await p.waitForSelector(".ia-r"); await foto(p, "ia", { h: 860, pins: [".ia-g", ".ia-r ul", h2("Tu plan para ganar"), h2("Pasa a la acción"), ".top a.btn"] }); });
   await intenta("rivales", async () => {
     await p.goto(U + "/mercado/competidores", { waitUntil: "networkidle" });
     for (let i = 1; i < 3; i++) { await p.locator('button:has-text("Vigilar")').first().click(); await p.waitForFunction((n) => document.querySelectorAll('[aria-label^="Dejar de vigilar"]').length === n, i); }

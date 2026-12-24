@@ -3,6 +3,7 @@ import { getSetting, one, q, setSetting } from "./db";
 import { toPdf } from "./docs/pdf";
 import { PLANTILLAS, categoria, requisitos } from "./docs/templates";
 import { rellenar, totales, valores, type CompanyRow, type Exp, type Linea } from "./docs/vars";
+import { ejemplo } from "./ejemplo";
 import { otras, paginaDe, proximas } from "./fuentes";
 import { today } from "./format";
 import { afinidad } from "./match";
@@ -106,6 +107,7 @@ export async function crearDemo(): Promise<{ user: string; company: string }> {
         items.push({ bid: id, title: r.title, hint: r.hint, cat: r.category ?? null, tpl: r.template ?? null, done: lista || !!d || !!gen || (k === 0 && i === 0), doc: d?.id ?? null, gen, pos: i });
       });
     });
+    const ia = ejemplo(ps[0], docs.map((d) => ({ name: d.name, category: d.cat, expires_at: d.vence })), { ...Object.fromEntries(Object.entries(EMPRESA.data).filter(([k]) => k.startsWith("ind_")).map(([k, v]) => [k.slice(4), Number(v)])), experiencia: exps.reduce((a, e) => a + e.value, 0) / 1750905 });
     const hits = orden.filter((x) => !ids.has(x.p.id)).map(({ p, s }, i) => ({ pid: p.id, data: p, s, sid: /laboratorio|reactiv/i.test(`${p.nombre} ${p.descripcion}`) ? sid : sid2, st: i < 9 ? "nueva" : "vista", min: 40 + i * 47 }));
     const filtro = (k: string[]) => JSON.stringify({ ...FILTROS_VACIOS, q: k.join(", ") });
     await Promise.all([
@@ -122,6 +124,7 @@ export async function crearDemo(): Promise<{ user: string; company: string }> {
     await q("insert into generated(id,company_id,bid_id,template_key,title,body) select (r->>'id')::uuid,$1,(r->>'bid')::uuid,r->>'key',r->>'title',r->>'body' from jsonb_array_elements($2::jsonb) r", [cid, JSON.stringify(gens)]);
     await Promise.all([
       q("insert into bid_items(bid_id,title,hint,category,template_key,done,document_id,generated_id,position) select (r->>'bid')::uuid,r->>'title',r->>'hint',r->>'cat',r->>'tpl',(r->>'done')::boolean,(r->>'doc')::uuid,(r->>'gen')::uuid,(r->>'pos')::int from jsonb_array_elements($1::jsonb) r", [JSON.stringify(items)]),
+      q("insert into analyses(company_id,process_id,process,sources,state,result,chat) values($1,$2,$3::jsonb,$4::jsonb,'listo',$5::jsonb,$6::jsonb)", [cid, ia.process.id, JSON.stringify(ia.process), JSON.stringify([{ file: "ejemplo", name: "Pliego de condiciones de ejemplo.pdf", mio: false }]), JSON.stringify(ia.result), JSON.stringify(ia.chat)]),
       q("insert into bid_events(bid_id,author,text,at) select (r->>'bid')::uuid,r->>'a',r->>'t',now()-(r->>'min')::int*interval '1 minute' from jsonb_array_elements($1::jsonb) r", [JSON.stringify(evs)]),
     ]);
     return { user: uid, company: cid };

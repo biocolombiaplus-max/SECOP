@@ -16,7 +16,9 @@ export function BotonDemo({ children, className = "lp-b" }: { children: React.Re
 const PASOS: { en: RegExp; t: string; d: string; ir?: [string, string] }[] = [
   { en: /^\/inicio/, t: "Así empieza tu día", d: "Cierres próximos, oportunidades nuevas y documentos por vencer, sin buscar nada.", ir: ["/oportunidades", "Ver oportunidades"] },
   { en: /^\/oportunidades/, t: "Procesos reales, ordenados para ti", d: "La afinidad compara cada proceso con lo que vende la empresa. Pulsa Postularme en uno.", ir: ["/buscar", "Buscar lo mío"] },
-  { en: /^\/proceso/, t: "Decide antes de gastar tiempo", d: "Revisa el valor, el cierre y qué tanto encaja con la empresa. Si te conviene, pulsa Postularme." },
+  { en: /^\/proceso/, t: "Decide antes de gastar tiempo", d: "Revisa el valor, el cierre y qué tanto encaja con la empresa. Si te conviene, pulsa Postularme.", ir: ["/ia", "Ver la IA"] },
+  { en: /^\/ia\/.+/, t: "Tu analista de pliegos", d: "Mira la probabilidad, qué te falta y el plan para superar a los demás. Es un ejemplo.", ir: ["/postulaciones", "Ver postulaciones"] },
+  { en: /^\/ia/, t: "La IA lee el pliego por ti", d: "Abre el ejemplo para ver qué requisitos cumple la empresa y cómo puede ganar." },
   { en: /^\/postulaciones\/.+/, t: "La lista de requisitos ya está armada", d: "Lo vigente se enlazó solo. Genera un documento o descarga el expediente completo.", ir: ["/agenda", "Ver la agenda"] },
   { en: /^\/postulaciones/, t: "Cada oferta en su etapa", d: "Abre una en «Preparando oferta» para ver sus requisitos, la cotización y la carta.", ir: ["/documentos", "Ver documentos"] },
   { en: /^\/generador\/.+/, t: "Tus datos y los del proceso, ya escritos", d: "Edita lo que quieras, fírmalo con el dedo y descárgalo en PDF o Word, o imprímelo.", ir: ["/postulaciones", "Ver postulaciones"] },
