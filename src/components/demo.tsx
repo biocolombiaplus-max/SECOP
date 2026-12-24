@@ -4,6 +4,7 @@ import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { useActionState, useState, useTransition } from "react";
 import { entrarDemo } from "@/lib/actions";
+import { manualEn } from "@/lib/manual";
 
 export function BotonDemo({ children, className = "lp-b" }: { children: React.ReactNode; className?: string }) {
   const [r, run, pending] = useActionState(entrarDemo, {});
@@ -31,5 +32,5 @@ export function Recorrido() {
   const path = usePathname(), [fuera, setFuera] = useState(false), p = PASOS.find((x) => x.en.test(path));
   if (!p) return null;
   if (fuera) return <button className="guia-b" onClick={() => setFuera(false)}><Compass size={18} aria-hidden />Guía</button>;
-  return <aside className="guia" aria-label="Guía del demo"><Compass size={22} aria-hidden /><div aria-live="polite"><b>{p.t}</b><p>{p.d}</p></div>{p.ir && <Link className="btn sm" href={p.ir[0]}>{p.ir[1]}<ArrowRight size={15} aria-hidden /></Link>}<button className="btn quiet icon" onClick={() => setFuera(true)} aria-label="Ocultar la guía"><X size={18} aria-hidden /></button></aside>;
+  return <aside className="guia" aria-label="Guía del demo"><Compass size={22} aria-hidden /><div aria-live="polite"><b>{p.t}</b><p>{p.d} <a href={manualEn(path)} target="_blank" rel="noreferrer">Ver en el manual</a></p></div>{p.ir && <Link className="btn sm" href={p.ir[0]}>{p.ir[1]}<ArrowRight size={15} aria-hidden /></Link>}<button className="btn quiet icon" onClick={() => setFuera(true)} aria-label="Ocultar la guía"><X size={18} aria-hidden /></button></aside>;
 }

@@ -1,7 +1,8 @@
 "use client";
 import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
-import { Bell, Building2, CalendarDays, FileText, FolderOpen, Home, KanbanSquare, LineChart, Menu, Search, Settings, Sparkles, Upload, Users, X } from "lucide-react";
+import { BookOpen, Bell, Building2, CalendarDays, FileText, FolderOpen, Home, KanbanSquare, LineChart, Menu, Search, Settings, Sparkles, Upload, Users, X } from "lucide-react";
+import { manualEn } from "@/lib/manual";
 import { useActionState, useEffect, useRef, useState, useTransition } from "react";
 import { useFormStatus } from "react-dom";
 import { registrarDoc, type NuevoDoc, type Res } from "@/lib/actions";
@@ -25,6 +26,7 @@ export function Sidebar({ brand, foot, nuevas, admin }: { brand: React.ReactNode
           return <Link key={href} href={href} aria-current={on ? "page" : undefined}><I size={18} strokeWidth={1.9} />{label}{href === "/oportunidades" && nuevas > 0 && <span className="count num">{nuevas > 999 ? "999+" : nuevas}</span>}</Link>;
         })}
       </nav>
+      <a className="ayuda" href={manualEn(path)} target="_blank" rel="noreferrer"><BookOpen size={18} strokeWidth={1.9} aria-hidden />Manual de usuario</a>
       {foot}
     </aside>
   );

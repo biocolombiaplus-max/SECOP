@@ -630,6 +630,16 @@ export async function eliminarLead(f: F) {
   if (uuid(t(f, "id"))) await q("delete from leads where id=$1", [t(f, "id")]);
   revalidatePath("/clientes");
 }
+export async function enviarManual(_: Res, f: F): Promise<Res> {
+  await adminCtx();
+  const email = t(f, "email", 200).toLowerCase();
+  if (!/^[^\s@,;]+@[^\s@,;]+\.[^\s@,;]+$/.test(email)) return { error: "Escribe un correo válido." };
+  try {
+    await sendMail([email], "Manual de usuario de BIOadjudica", layout("Aprende a usar BIOadjudica paso a paso", "El manual explica con pantallas cada parte de la plataforma: buscar procesos, crear alertas, generar documentos y preparar la oferta.",
+      `<p style="margin:0 0 20px;color:#545b75;line-height:1.5">También puedes practicar en el <a href="${appUrl()}/demo" style="color:#2436d1">demo gratis</a>, sin registrarte.</p>`, { href: `${appUrl()}/manual`, label: "Abrir el manual" }));
+  } catch (e) { console.error("[manual]", e); return { error: "No pudimos enviar el correo. Revisa el correo de alertas en Ajustes o envíalo por WhatsApp." }; }
+  return { ok: `Manual enviado a ${email}` };
+}
 const FECHA = /^\d{4}-\d{2}-\d{2}$/;
 export async function crearCliente(_: Res, f: F): Promise<Res> {
   await adminCtx();

@@ -195,10 +195,12 @@ export interface Pagina { procesos: Proceso[]; total: number | null; valor: numb
 /** Una página de resultados. Se guarda 10 minutos; si el portal falla, sirve la de hoy en vez de un error. */
 export function paginaDe(fu: string, fil: Filtros, orden = "recientes", pagina = 1): Promise<Pagina> {
   if (fu === "web") return avisosWeb(fil).then((t) => ({ procesos: t.slice((pagina - 1) * 20, pagina * 20), total: t.length, valor: t.reduce((a, p) => a + (p.precio ?? 0), 0), mas: t.length > pagina * 20 }));
+  // La copia guardada puede traer un proceso que cerró hace unos minutos: ya no se ofrece postularse.
+  const ahora = Date.now(), alDia = (r: Pagina): Pagina => ({ ...r, procesos: r.procesos.map((p) => (p.cierre && +new Date(p.cierre) < ahora ? { ...p, abierto: false } : p)) });
   return guardado(`pag|${today()}|${fu}|${orden}|${pagina}|${JSON.stringify(fil)}`, 1 / 6, async () => {
     const [r, t] = await Promise.all(fu === "secop1" ? [buscar1(fil, { pagina }), contar1(fil).catch(() => null)] : [buscar(fil, { orden, pagina }), contar(fil).catch(() => null)]);
     return { procesos: r.procesos, total: t?.total ?? null, valor: t?.valor ?? 0, mas: t ? pagina * 20 < t.total : r.leidos === 20 };
-  });
+  }).then(alDia);
 }
 
 /** Trae procesos por su código, sin importar de dónde vengan. */

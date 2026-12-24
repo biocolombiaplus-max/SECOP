@@ -1,0 +1,19 @@
+{
+ "/menu": 5,
+ "/activar": 6,
+ "/inicio": 7,
+ "/empresa": 8,
+ "/documentos": 10,
+ "/buscar": 11,
+ "/proceso": 13,
+ "/alertas/editar": 14,
+ "/alertas": 15,
+ "/oportunidades": 16,
+ "/postulaciones": 17,
+ "/generador": 21,
+ "/agenda": 24,
+ "/mercado": 25,
+ "/ajustes": 27,
+ "/postulaciones/id": 18,
+ "/generador/id": 22
+}
