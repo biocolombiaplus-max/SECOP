@@ -4,7 +4,7 @@ import { afinidad, nivel, type Criterios } from "@/lib/match";
 import { esOfertable, type Proceso } from "@/lib/secop";
 
 export const Marca = () => (
-  <><span className="marca-i"><img src="/web/marca.webp" width={30} height={21} alt="" /></span><span className="marca-t">BIO<i>adjudica</i></span></>
+  <img className="logo" src="/web/logo-corto.webp" width={720} height={230} alt="BIOadjudica" />
 );
 export function Top({ title, children, actions }: { title: string; children?: React.ReactNode; actions?: React.ReactNode }) {
   return <header className="top"><div><h1>{title}</h1>{children && <p>{children}</p>}</div>{actions && <div className="row">{actions}</div>}</header>;

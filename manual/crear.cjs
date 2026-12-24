@@ -8,8 +8,8 @@ const b64 = (f, t) => `data:${t};base64,${fs.readFileSync(f).toString("base64")}
 const datos = JSON.parse(fs.readFileSync(`${CAP}/datos.json`, "utf8"));
 const img = (n) => b64(`${CAP}/${n}.jpg`, "image/jpeg");
 const letra = (f) => b64(path.join(raiz, "node_modules/@fontsource-variable", f), "font/woff2");
-const logo = b64(path.join(raiz, "public/web/marca.webp"), "image/webp");
-const MARCA = `<span class="marca"><i><img src="${logo}" alt=""></i><b>BIO<em>adjudica</em></b></span>`;
+const logo = b64(path.join(raiz, "public/web/logo.webp"), "image/webp");
+const MARCA = `<span class="marca"><img src="${logo}" alt="BIOadjudica, tu aliado inteligente en el SECOP"></span>`;
 
 /** Captura con números que señalan cada paso. `ancho` en % de la página. */
 const cap = (n, alt, ancho = 100) => `<figure style="width:${ancho}%"><img src="${img(n)}" alt="${alt}">${datos[n].pins.map((p, i) => p ? `<span class="pin" style="left:${p[0]}%;top:${p[1]}%">${i + 1}</span>` : "").join("")}</figure>`;
@@ -118,9 +118,9 @@ table{width:100%;border-collapse:collapse;font-size:10.6pt}th{text-align:left;fo
 .tel{display:grid;grid-template-columns:repeat(3,56mm);justify-content:space-between}.tel figure{border:1.6mm solid #11162b;border-radius:7mm;overflow:hidden}.tel img{border:0;border-radius:0}.dos{display:grid;grid-template-columns:1fr 1fr;gap:9mm}.dos .pasos{margin-top:3mm}
 .faq{font-size:12.4pt;display:grid;grid-template-columns:1fr 1fr;gap:9.5mm 10mm;margin-top:2mm}.faq b{font:700 14.5pt/1.25 Bri}.faq p{color:#444c69;margin-top:1mm}
 dl{font-size:12.2pt;display:grid;grid-template-columns:1fr 1fr;gap:8mm 10mm;margin-top:2mm}dt{font:700 14.5pt/1.25 Bri}dd{color:#444c69;margin-top:.7mm}
-.marca{display:inline-flex;align-items:center;gap:3.4mm;color:#fff}.marca i{display:grid;place-items:center;width:15mm;height:15mm;border-radius:4mm;background:#fff}.marca i img{width:12mm}.marca b{font:700 23pt/1 Bri;letter-spacing:-.02em}.marca em{font-style:normal;color:#ffa52b}
-.tapa{background:#11162b;color:#fff;padding:20mm 17mm 0;gap:0}.tapa h1{font-size:62pt;font-weight:750;line-height:.98;margin-top:27mm}.tapa>p{font-size:16pt;line-height:1.4;color:#c5cbe4;margin-top:8mm;max-width:135mm}.tapa>img{position:absolute;left:17mm;top:160mm;width:225mm;border-radius:5mm 0 0 0;box-shadow:0 0 0 2mm #ffffff14}
-.fin{background:#11162b;color:#fff;justify-content:center;gap:9mm}.fin h1{font-size:43pt;max-width:160mm}.fin p{font-size:15pt;color:#c5cbe4;max-width:140mm}.fin .bot{align-self:flex-start;background:#ffa52b;color:#11162b;font:700 18pt/1 Bri;padding:7mm 9mm;border-radius:4mm}.fin small{position:absolute;left:17mm;right:17mm;bottom:16mm;font-size:9.6pt;color:#9aa2c2}.fin .marca{position:absolute;top:20mm;left:17mm}
+.marca{display:block;align-self:flex-start;background:#fff;border-radius:6mm;padding:5mm 7mm}.marca img{display:block;width:98mm}
+.tapa{background:#11162b;color:#fff;padding:16mm 17mm 0;gap:0}.tapa h1{font-size:60pt;font-weight:750;line-height:.98;margin-top:15mm}.tapa>p{font-size:16pt;line-height:1.4;color:#c5cbe4;margin-top:7mm;max-width:135mm}.tapa>img{position:absolute;left:17mm;top:160mm;width:225mm;border-radius:5mm 0 0 0;box-shadow:0 0 0 2mm #ffffff14}
+.fin{background:#11162b;color:#fff;justify-content:center;gap:9mm}.fin h1{font-size:43pt;max-width:160mm}.fin p{font-size:15pt;color:#c5cbe4;max-width:140mm}.fin .bot{align-self:flex-start;background:#ffa52b;color:#11162b;font:700 18pt/1 Bri;padding:7mm 9mm;border-radius:4mm}.fin small{position:absolute;left:17mm;right:17mm;bottom:16mm;font-size:9.6pt;color:#9aa2c2}.fin .marca{position:absolute;top:18mm;left:17mm}
 .indice{columns:2;column-gap:12mm;margin-top:3mm}.indice section{break-inside:avoid;padding-bottom:7mm}.indice h2{margin-top:0;margin-bottom:2mm}.indice a{display:flex;justify-content:space-between;gap:4mm;color:#11162b;padding:1.75mm 0;border-bottom:.25mm solid #dfe3ef;line-height:1.3}.indice b{font-weight:680;color:#2436d1}
 `;
 const html = `<!doctype html><html lang="es"><head><meta charset="utf-8"><title>Manual de usuario de BIOadjudica</title><style>${CSS}</style></head><body>
